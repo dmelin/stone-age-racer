@@ -5,6 +5,7 @@ import { bumpCars, coastDizzy, driveRival, groundSpeedFactor, hitLargeRocks, mak
 import { makeGround } from './ground.js';
 import { makeRaceLog } from './race-log.js';
 import { makeRacePresentation } from './race-presentation.js';
+import { makeRoadBumps } from './road-bumps.js';
 import { lapsPerRace, racesPerSeries, restartDelay, stageRivals } from './race-series.js';
 import { containBuggy, makeTrack, startingYaw, trackPosition } from './track.js';
 import { makeFocus } from './focus.js';
@@ -44,6 +45,7 @@ function start() {
   const tireTracks = makeTireTracks(renderer);
   const rocks = makeGround(scene, tireTracks);
   makeTrack(scene, tireTracks);
+  makeRoadBumps(scene, tireTracks);
   rocks.push(...makeArches(scene));
   const heavy = makeDriver(scene, '88', buggyScale, undefined, vehicleTypes.heavy);
   const buggy = playerEnabled ? heavy : null;

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { randomFrom } from './buggy.js';
+import { roadHeightAt } from './road-bumps.js';
 import { isOnTrack } from './track.js';
 
 const capacity = 520;
@@ -79,7 +80,7 @@ export function makeWheelSpray(scene, drivers) {
     const kick = speed * (gravel ? .23 + random() * .28 : .09 + random() * .13);
     particle.x = contact.x + backX * radius * .62 - backZ * spread * radius * .19;
     particle.z = contact.z + backZ * radius * .62 + backX * spread * radius * .19;
-    particle.y = gravel ? .065 : .105;
+    particle.y = roadHeightAt(contact.x, contact.z) + (gravel ? .065 : .105);
     particle.dx = backX * kick - backZ * spread;
     particle.dz = backZ * kick + backX * spread;
     particle.dy = gravel ? 1.15 + random() * 2.35 + radius * speed * .24 : .22 + random() * .35;
@@ -108,7 +109,7 @@ export function makeWheelSpray(scene, drivers) {
       const { x, z } = driver.velocity;
       const rawSpeed = Math.hypot(x, z);
       const speed = rawSpeed * factor;
-      if (speed < 1.3) return;
+      if (speed < 1.3 || driver.airborne) return;
       const backX = -x / rawSpeed, backZ = -z / rawSpeed;
       const yaw = driver.root.rotation.y;
       const slip = Math.abs(x * Math.cos(yaw) - z * Math.sin(yaw));
@@ -118,7 +119,7 @@ export function makeWheelSpray(scene, drivers) {
         const { wheel } = emitter;
         const radius = wheel.radius * driver.scale;
         wheel.steer.getWorldPosition(contact);
-        if (contact.y - radius > .12) continue;
+        if (contact.y - radius - roadHeightAt(contact.x, contact.z) > .12) continue;
         const dirt = isOnTrack(contact.x, contact.z);
         const amount = activity * (radius / .25) ** 1.45 * dt;
         emitter.dust += amount * (dirt ? 5 : 17);

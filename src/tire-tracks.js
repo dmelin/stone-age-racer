@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { roadHeightAt } from './road-bumps.js';
 
 const mapSize = 96;
 const mapCenter = new T.Vector2(-13, -2);
@@ -118,7 +119,8 @@ export function makeTireTracks(renderer) {
     record(driver) {
       for (const wheel of driver.wheels) {
         wheel.steer.getWorldPosition(wheelCenter);
-        if (wheelCenter.y - wheel.radius * driver.scale > .10) {
+        const clearance = wheelCenter.y - wheel.radius * driver.scale - roadHeightAt(wheelCenter.x, wheelCenter.z);
+        if (driver.airborne || clearance > .10) {
           wheelHistory.delete(wheel);
           continue;
         }
@@ -135,7 +137,7 @@ export function makeTireTracks(renderer) {
         const lateral = Math.abs(dx * Math.cos(heading) - dz * Math.sin(heading)) / distance;
         const skid = T.MathUtils.smoothstep(lateral, .18, .72);
         const width = wheel.width * driver.scale * (1.66 + skid * .62);
-        const contact = 1 - T.MathUtils.smoothstep(wheelCenter.y - wheel.radius * driver.scale, .015, .10) * .75;
+        const contact = 1 - T.MathUtils.smoothstep(clearance, .015, .10) * .75;
         // A reset or teleport must never paint a line across the field.
         if (distance < 1.4) addStroke(history, wheelCenter.x, wheelCenter.z, width, distance, skid, contact);
         history.x = wheelCenter.x;

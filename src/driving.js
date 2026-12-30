@@ -2,6 +2,7 @@ import * as T from 'three';
 import { makeBuggy, makeHeavy, makeSpeedster } from './buggy.js';
 import { distanceToCheckpoint } from './checkpoints.js';
 import { angleDelta } from './race-presentation.js';
+import { rampLaunch, roadHeightAt } from './road-bumps.js';
 import { halfWidth, isOnTrack, trackLength, trackPosition } from './track.js';
 import { vehicleInverseMass, vehicleTopSpeed, vehicleTypes } from './vehicle-types.js';
 
@@ -22,11 +23,11 @@ export function steerPlayer(driver, throttle, turn, drifting, dt) {
   const sidewaysSpeed = velocity.dot(playerRight);
 
   driver.steering = T.MathUtils.damp(driver.steering, turn, 19 + handling * 3, dt);
-  if (throttle) {
+  if (throttle && !driver.airborne) {
     const braking = forwardSpeed * throttle < -.12;
     forwardSpeed += throttle * (braking ? 21 + handling * 2 : throttle > 0 ? 8.6 : 5.2) * dt;
   }
-  forwardSpeed *= Math.exp(-(drifting ? .73 : throttle ? .28 : 1.05) * dt);
+  forwardSpeed *= Math.exp(-(driver.airborne ? .12 : drifting ? .73 : throttle ? .28 : 1.05) * dt);
   forwardSpeed = T.MathUtils.clamp(forwardSpeed, -5.3, driver.topSpeed);
 
   const speed = Math.abs(forwardSpeed);
@@ -34,7 +35,8 @@ export function steerPlayer(driver, throttle, turn, drifting, dt) {
   const roadRate = 2.85 + .48 * T.MathUtils.smoothstep(speed, 2, 6)
     - .33 * T.MathUtils.smoothstep(speed, 9, driver.topSpeed);
   const handlingScale = 1 + handling * .09;
-  const steeringRate = driver.steering * turnResponse * Math.sign(forwardSpeed) * (drifting ? 3.05 : roadRate) * handlingScale;
+  const steeringRate = driver.steering * turnResponse * Math.sign(forwardSpeed)
+    * (drifting ? 3.05 : roadRate) * handlingScale * (driver.airborne ? .22 : 1);
   const heading = yaw + (steeringRate + driver.yawRate) * dt;
   const inSpin = Math.abs(driver.yawRate) > 1.4;
   root.rotation.y = heading;
@@ -44,7 +46,7 @@ export function steerPlayer(driver, throttle, turn, drifting, dt) {
   velocity.copy(playerForward).multiplyScalar(forwardSpeed).addScaledVector(playerRight, sidewaysSpeed);
   playerForward.set(-Math.sin(heading), 0, -Math.cos(heading));
   playerRight.set(Math.cos(heading), 0, -Math.sin(heading));
-  const grip = inSpin ? 2.1 : drifting ? 4.7 + handling * .5 : 25 + handling * 4;
+  const grip = driver.airborne ? .45 : inSpin ? 2.1 : drifting ? 4.7 + handling * .5 : 25 + handling * 4;
   const longitudinal = velocity.dot(playerForward);
   const lateral = velocity.dot(playerRight) * Math.exp(-grip * dt);
   velocity.copy(playerForward).multiplyScalar(longitudinal).addScaledVector(playerRight, lateral);
@@ -69,6 +71,8 @@ export function makeDriver(scene, number, scale, colors, type = vehicleTypes.sta
     yawRate: 0,
     yawOffset: 0,
     hopSpeed: 0,
+    airborne: false,
+    lastRampPosition: null,
     dizzy: 0,
     rockCooldown: 0,
     lastStunRock: null,
@@ -89,6 +93,8 @@ export function resetDriver(driver) {
   driver.yawRate = 0;
   driver.yawOffset = 0;
   driver.hopSpeed = 0;
+  driver.airborne = false;
+  driver.lastRampPosition = null;
   driver.dizzy = 0;
   driver.rockCooldown = 0;
   driver.lastStunRock = null;
@@ -120,14 +126,18 @@ export function groundSpeedFactor(driver) {
 
 export function rideOverRocks(driver, rocks, dt, pitch, roll) {
   let heave = 0, pitchLift = 0, rollLift = 0;
+  let roadHeight = 0, roadPitch = 0, roadRoll = 0;
   const speed = driver.velocity.length();
-  const grounded = driver.root.position.y < .09;
+  const grounded = !driver.airborne;
+  const launch = rampLaunch(driver);
   for (const wheel of driver.wheels) {
     wheel.steer.getWorldPosition(wheelPoint);
+    wheel.surfaceHeight = roadHeightAt(wheelPoint.x, wheelPoint.z);
+    roadHeight += wheel.surfaceHeight;
     let bump = 0;
     let contact = null;
     for (const rock of rocks) {
-      if (rock.height >= blockingHeight || !grounded) continue;
+      if (rock.height >= blockingHeight || !grounded || wheel.surfaceHeight > rock.height * .6) continue;
       const radius = rock.radius + .13;
       const distance = (rock.x - wheelPoint.x) ** 2 + (rock.z - wheelPoint.z) ** 2;
       if (distance < radius ** 2) {
@@ -150,19 +160,35 @@ export function rideOverRocks(driver, rocks, dt, pitch, roll) {
       wheel.lift = 0;
       wheel.springSpeed = 0;
     }
-    wheel.steer.position.y = wheel.baseHeight + wheel.lift;
     heave += wheel.lift;
     pitchLift += (wheel.front ? 1 : -1) * wheel.lift;
     rollLift += Math.sign(wheel.steer.position.x) * wheel.lift;
   }
-  if (driver.root.position.y > 0 || driver.hopSpeed > 0) {
+  roadHeight /= driver.wheels.length;
+  if (grounded) {
+    driver.root.position.y = roadHeight;
+    driver.hopSpeed = Math.max(driver.hopSpeed, launch);
+    if (driver.hopSpeed > 0) driver.airborne = true;
+  }
+  if (driver.airborne) {
     driver.hopSpeed -= 11.5 * dt;
-    driver.root.position.y = Math.max(0, driver.root.position.y + driver.hopSpeed * dt);
-    if (driver.root.position.y === 0) driver.hopSpeed = 0;
+    driver.root.position.y += driver.hopSpeed * dt;
+    if (driver.hopSpeed <= 0 && driver.root.position.y <= roadHeight) {
+      driver.root.position.y = roadHeight;
+      driver.hopSpeed = 0;
+      driver.airborne = false;
+    }
+  }
+  for (const wheel of driver.wheels) {
+    const rise = driver.airborne ? 0 : (wheel.surfaceHeight - roadHeight) / driver.scale;
+    wheel.steer.position.y = wheel.baseHeight + wheel.lift + rise;
+    roadPitch += (wheel.front ? 1 : -1) * rise;
+    roadRoll += Math.sign(wheel.steer.position.x) * rise;
   }
   driver.body.position.y = heave * .23;
-  driver.body.rotation.x = T.MathUtils.damp(driver.body.rotation.x, pitch + pitchLift * .24, 19, dt);
-  driver.body.rotation.z = T.MathUtils.damp(driver.body.rotation.z, roll + rollLift * .24, 19, dt);
+  const jumpPitch = driver.airborne ? driver.hopSpeed * .052 : roadPitch * .19;
+  driver.body.rotation.x = T.MathUtils.damp(driver.body.rotation.x, pitch + pitchLift * .24 + jumpPitch, 19, dt);
+  driver.body.rotation.z = T.MathUtils.damp(driver.body.rotation.z, roll + rollLift * .24 + roadRoll * .19, 19, dt);
 }
 
 const next = new T.Vector3();
@@ -399,7 +425,7 @@ export function driveRival(rival, rocks, dt, drivers = []) {
     chooseRivalLine(rival, rocks, drivers);
     rival.scanIn = .14 - .025 * handling;
   }
-  const lineStep = laneChangeRate(rival) * dt;
+  const lineStep = laneChangeRate(rival) * dt * (rival.airborne ? .40 : 1);
   rival.line += T.MathUtils.clamp(rival.targetLine - rival.line, -lineStep, lineStep);
   rival.yawOffset += rival.yawRate * dt;
   rival.yawRate *= Math.exp(-1.35 * dt);
@@ -415,7 +441,7 @@ export function driveRival(rival, rocks, dt, drivers = []) {
   const bendDot = T.MathUtils.clamp(direction.dot(upcoming), -1, 1);
   const bendAngle = Math.atan2(direction.z * upcoming.x - direction.x * upcoming.z, bendDot);
   const corner = T.MathUtils.clamp((1 - bendDot) * (2.25 - handling * .95), 0, .49);
-  const settled = !rival.hitRock && Math.abs(rival.yawRate) < .6 && Math.abs(rival.yawOffset) < .18
+  const settled = !rival.airborne && !rival.hitRock && Math.abs(rival.yawRate) < .6 && Math.abs(rival.yawOffset) < .18
     && rival.knock.lengthSq() < 1 && rival.rockPace > .90 && Math.abs(rival.targetLine - rival.line) < .48;
   const drift = settled ? Math.sign(bendAngle)
     * T.MathUtils.smoothstep(Math.abs(bendAngle), .22, .58)

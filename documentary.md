@@ -257,3 +257,13 @@ The live race log showed the player finishing in 60.17 s while both rivals had t
 The shared planner now starts from the actual car position, checks a longer route using the buggy's real lane-change rate, and brakes according to the distance to an obstruction. A car that repeats contact backs out and commits to a clear lane long enough to get past. Forward traffic, including the player, affects the route and can cap the following car's speed. A suitable opponent alongside is a different case. A heavier buggy can choose a controlled nudge when the intended line is clear.
 
 The logged obstacle pair was used as a regression fixture. In nine controlled approaches, the old AI took 5.15 s to over 15 s through the test section and repeatedly hit rocks. The revised AI cleared all nine without a hit in 3.82–4.95 s. Moving the obstacle pair to three positions exercised the same planner, including one successful back-out. A separate traffic check confirmed that a rival passed a parked player car and that the Heavy moved toward a Speedster alongside.
+
+## 23 · Two log jumps
+
+> lets add two types of road bumps.. first is a thin log across the road, with dirt ramped up on both sides. The other is a thick log with dirt ramped up on the side cars comes from, both should leave the vehicles airborn for a suitable amount of time - depending on speed ofc..
+
+Added a thin log early in the lap with dirt banked on both sides, and a thicker log on the run back toward the finish with a longer bank on the approach side. The thin log launches in either direction. The thick log launches from the banked approach.
+
+The suspension follows the ramp surface as the wheels climb it. A fast enough crossing launches the buggy when its trailing wheels reach the crest. Gravity brings it back down, with reduced steering influence and reduced traction in the air. Tire marks and wheel spray pause while airborne, and each jump is recorded in the race log.
+
+In controlled crossings the thin bump gave about 0.26 s of airtime at 18 km/h and 0.56 s at 50 km/h. The thick jump gave about 0.41 s and 0.89 s at the same speeds. All three AI cars logged jumps during a complete five-lap race.
