@@ -1,11 +1,11 @@
 import * as T from 'three';
 import { makeBuggy, randomFrom } from './buggy.js';
-import { fieldLimit, makeGround } from './ground.js';
+import { makeGround } from './ground.js';
+import { containBuggy, makeTrack, startingYaw } from './track.js';
 import { makeFocus } from './focus.js';
 import './style.css';
 
 const maxSpeed = 15.5;
-const startingYaw = 2.85;
 const random = randomFrom(23);
 const status = document.querySelector('#status');
 
@@ -33,12 +33,13 @@ function start() {
   scene.add(sun, sun.target);
 
   makeGround(scene);
+  makeTrack(scene);
   const buggy = makeBuggy();
   scene.add(buggy.root);
   const camera = new T.PerspectiveCamera(38, 1, .2, 100);
   const focus = makeFocus(renderer, camera);
   const follow = new T.Vector3();
-  const cameraOffset = new T.Vector3(5.2, 11.6, 9.0);
+  const cameraOffset = new T.Vector3(8, 29, 17);
   const sunOffset = new T.Vector3(-6, 13, -5);
   const aim = new T.Vector3();
   const viewPoint = new T.Vector3();
@@ -213,13 +214,7 @@ function start() {
 
     const position = buggy.root.position;
     position.addScaledVector(velocity, dt);
-    const edgeDistance = position.length();
-    if (edgeDistance > fieldLimit) {
-      const normal = world.copy(position).normalize();
-      position.setLength(fieldLimit);
-      const outward = velocity.dot(normal);
-      if (outward > 0) velocity.addScaledVector(normal, -outward);
-    }
+    containBuggy(position, velocity);
     buggy.root.rotation.y = yaw;
     buggy.body.rotation.z = T.MathUtils.damp(buggy.body.rotation.z, steer * rate * (drifting ? -.073 : -.045), 7, dt);
     buggy.body.rotation.x = T.MathUtils.damp(buggy.body.rotation.x, input * rate * .025, 5, dt);

@@ -1,6 +1,6 @@
 # Stone Age Racer
 
-A miniature top-down driving sandbox with one stone-and-timber buggy on a flat dirt field.
+A miniature top-down driving sandbox with one stone-and-timber buggy on a fenced dirt loop.
 
 ## Run locally
 

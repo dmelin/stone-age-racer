@@ -33,7 +33,7 @@ export function makeFocus(renderer, camera) {
       void main() {
         float raw = texture2D(depth, uvScreen).x;
         float distanceFromCamera = near * far / (far - raw * (far - near));
-        float blur = smoothstep(1.75, 6.30, abs(distanceFromCamera - focus)) * 13.0 * blurScale;
+        float blur = smoothstep(2.5, 12.0, abs(distanceFromCamera - focus)) * 12.0 * blurScale;
         vec4 color = texture2D(image, uvScreen);
         if (blur > 0.65) {
           color *= 2.0;

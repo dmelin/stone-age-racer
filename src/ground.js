@@ -37,8 +37,6 @@ function sandTexture() {
   return tex;
 }
 
-export const fieldLimit = 33;
-
 export function makeGround(scene) {
   const sand = new T.Mesh(new T.PlaneGeometry(126, 126), new T.MeshStandardMaterial({ map: sandTexture(), roughness: 1 }));
   sand.rotation.x = -Math.PI / 2;

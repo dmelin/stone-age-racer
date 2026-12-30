@@ -30,3 +30,13 @@ The production build passed. Chrome rendered the opening scene on desktop and a 
 > first bug, game turns black after driving for just a few seconds. ui is intact, but game graphics goes away/pure black. reset fixes it
 
 The tilt-shift pass draws a full-screen quad in clip space. Three.js was still checking whether the quad was visible to the moving chase camera as though it were a world object. Driving away could cull the quad and leave a black frame. Reset moved the chase camera back into range. Disabled frustum culling for the full-screen quad so the pass stays visible anywhere in the field.
+
+## 03 · Dirt loop and wider camera
+
+> ok, now lets give it a little dirt track.. one loop with a few tight corners where we can actually use the drift, still with that micromachines feel, keep the rocks and pebbles scattered, add a fence say 5m outside of the track, all sides
+
+> zoom the camera out, a lot
+
+Added a roughly six-meter-wide dirt loop with a chalk start line and tight bends that give the handbrake room to work. A continuous timber fence surrounds the course about five meters beyond the outside shoulder, with extra room where it spans recessed bends. The buggy can run onto the dirt shoulder before it reaches the fence. The flat terrain keeps its pebbles, rocks, and grass.
+
+Moved the chase camera more than twice as far back to show upcoming corners. Widened the depth-of-field transition for the higher viewpoint so the track stays readable around the buggy while the distance still softens.

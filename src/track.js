@@ -1,0 +1,162 @@
+import * as T from 'three';
+
+const halfWidth = 3.05;
+const fenceOffset = halfWidth + 5;
+const loop = new T.CatmullRomCurve3([
+  [0, 0], [-1, 8], [-7, 13], [-16, 11], [-19, 4], [-13, -1],
+  [-16, -8], [-12, -15], [-3, -16], [3, -11], [1, -6]
+].map(([x, z]) => new T.Vector3(x, 0, z)), true, 'centripetal');
+
+const sections = 192;
+const samples = Array.from({ length: sections + 1 }, (_, i) => {
+  const t = i / sections;
+  const point = loop.getPointAt(t);
+  const tangent = loop.getTangentAt(t);
+  const outward = new T.Vector3(tangent.z, 0, -tangent.x).normalize();
+  return { point, outward, fence: point.clone().addScaledVector(outward, fenceOffset) };
+});
+export const startingYaw = Math.atan2(-loop.getTangentAt(0).x, -loop.getTangentAt(0).z);
+
+// Bridge the outside of recessed bends so the fence never crosses itself.
+const ordered = samples.slice(0, -1).map(sample => sample.fence).sort((a, b) => a.x - b.x || a.z - b.z);
+function hullSide(points) {
+  const side = [];
+  for (const point of points) {
+    while (side.length > 1) {
+      const a = side.at(-2), b = side.at(-1);
+      if ((b.x - a.x) * (point.z - a.z) - (b.z - a.z) * (point.x - a.x) > 0) break;
+      side.pop();
+    }
+    side.push(point);
+  }
+  return side.slice(0, -1);
+}
+const hull = hullSide(ordered).concat(hullSide(ordered.toReversed()));
+const perimeter = [0];
+for (let i = 0; i < hull.length; i++) {
+  perimeter.push(perimeter[i] + hull[i].distanceTo(hull[(i + 1) % hull.length]));
+}
+const fenceLength = perimeter.at(-1);
+const postCount = Math.ceil(fenceLength / 2.45);
+const posts = Array.from({ length: postCount }, (_, i) => {
+  const distance = i * fenceLength / postCount;
+  const edge = perimeter.findIndex(end => end > distance) - 1;
+  const t = (distance - perimeter[edge]) / (perimeter[edge + 1] - perimeter[edge]);
+  return hull[edge].clone().lerp(hull[(edge + 1) % hull.length], t);
+});
+
+export function makeTrack(scene) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const profile = ctx.createLinearGradient(0, 0, 256, 0);
+  for (const [stop, tint] of [
+    [0, '#9c5e3600'], [.055, '#a86941b2'], [.12, '#a86d46'],
+    [.26, '#b27a53'], [.35, '#975e3c'], [.49, '#b98155'],
+    [.65, '#98623e'], [.77, '#b07950'], [.91, '#aa7048'], [1, '#9c5e3600']
+  ]) profile.addColorStop(stop, tint);
+  ctx.fillStyle = profile;
+  ctx.fillRect(0, 0, 256, 256);
+  let seed = 63;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  ctx.globalCompositeOperation = 'source-atop';
+  for (let i = 0; i < 10500; i++) {
+    ctx.fillStyle = i % 2 ? '#f5cb983f' : '#633b2a46';
+    ctx.fillRect(random() * 256, random() * 256, 1 + random() * 2, 1 + random() * 4);
+  }
+  const texture = new T.CanvasTexture(canvas);
+  texture.colorSpace = T.SRGBColorSpace;
+  texture.wrapT = T.RepeatWrapping;
+  texture.anisotropy = 8;
+
+  const positions = [], uv = [], indices = [];
+  samples.forEach(({ point, outward }, i) => {
+    for (const side of [-1, 1]) {
+      positions.push(point.x + outward.x * halfWidth * side, .005, point.z + outward.z * halfWidth * side);
+      uv.push((side + 1) / 2, i / sections * 22);
+    }
+    const a = i * 2;
+    if (i < sections) indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+  });
+  const ribbon = new T.BufferGeometry();
+  ribbon.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  ribbon.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  ribbon.setIndex(indices);
+  ribbon.computeVertexNormals();
+  const surface = new T.Mesh(ribbon, new T.MeshStandardMaterial({ map: texture, transparent: true, depthWrite: false, roughness: 1 }));
+  surface.receiveShadow = true;
+  surface.renderOrder = -1;
+  scene.add(surface);
+
+  const pose = new T.Object3D();
+  const wood = new T.MeshStandardMaterial({ roughness: 1, color: 0xffffff });
+  const stakes = new T.InstancedMesh(new T.CylinderGeometry(.13, .17, 1.2, 6), wood, posts.length);
+  const rails = new T.InstancedMesh(new T.BoxGeometry(1, .14, .12), wood, posts.length * 2);
+  const color = new T.Color();
+  posts.forEach((point, i) => {
+    const next = posts[(i + 1) % posts.length];
+    const dx = next.x - point.x, dz = next.z - point.z;
+    pose.position.set(point.x, .60, point.z);
+    pose.rotation.set((random() - .5) * .15, random() * 3, (random() - .5) * .15);
+    pose.scale.set(1, 1, 1);
+    pose.updateMatrix();
+    stakes.setMatrixAt(i, pose.matrix);
+    stakes.setColorAt(i, color.set(0x775135).multiplyScalar(.85 + random() * .28));
+    for (let j = 0; j < 2; j++) {
+      pose.position.set((point.x + next.x) / 2, .40 + j * .43, (point.z + next.z) / 2);
+      pose.rotation.set(0, -Math.atan2(dz, dx), (random() - .5) * .035);
+      pose.scale.set(Math.hypot(dx, dz) + .13, 1, 1);
+      pose.updateMatrix();
+      rails.setMatrixAt(i * 2 + j, pose.matrix);
+      rails.setColorAt(i * 2 + j, color.set(0x8b6241).multiplyScalar(.82 + random() * .30));
+    }
+  });
+  stakes.castShadow = stakes.receiveShadow = rails.castShadow = rails.receiveShadow = true;
+  scene.add(stakes, rails);
+
+  const line = new T.Group();
+  line.rotation.y = startingYaw;
+  line.position.set(0, .009, .18);
+  const chalk = new T.MeshStandardMaterial({ color: 0xe9ce9d, transparent: true, opacity: .76, depthWrite: false });
+  for (let row = 0; row < 2; row++) {
+    for (let col = row; col < 14; col += 2) {
+      const dash = new T.Mesh(new T.PlaneGeometry(.31, .29), chalk);
+      dash.rotation.x = -Math.PI / 2;
+      dash.position.set((col - 6.5) * .40, 0, row * .33);
+      dash.renderOrder = 0;
+      line.add(dash);
+    }
+  }
+  scene.add(line);
+}
+
+export function containBuggy(position, velocity) {
+  let nearest = Infinity, nx = 0, nz = 0, signed = 0;
+  for (let i = 0; i < posts.length; i++) {
+    const a = posts[i], b = posts[(i + 1) % posts.length];
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const lengthSq = dx * dx + dz * dz;
+    if (lengthSq < .00001) continue;
+    const t = T.MathUtils.clamp(((position.x - a.x) * dx + (position.z - a.z) * dz) / lengthSq, 0, 1);
+    const x = position.x - a.x - t * dx, z = position.z - a.z - t * dz;
+    const distance = x * x + z * z;
+    if (distance >= nearest) continue;
+    nearest = distance;
+    const length = Math.sqrt(lengthSq);
+    nx = dz / length;
+    nz = -dx / length;
+    signed = x * nx + z * nz;
+  }
+  const clearance = 1.65;
+  if (signed <= -clearance) return;
+  position.x -= nx * (clearance + signed);
+  position.z -= nz * (clearance + signed);
+  const push = velocity.x * nx + velocity.z * nz;
+  if (push > 0) {
+    velocity.x -= nx * push * 1.14;
+    velocity.z -= nz * push * 1.14;
+  }
+}
