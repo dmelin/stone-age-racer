@@ -351,3 +351,11 @@ The ready and pause views follow the grazer at a closer angle. Escape pauses the
 The face now has a shaped muzzle, inset eyes with lids, recessed-looking nostrils, and a separate jaw with an actual mouth opening. Skin relief and color variation use bind-pose coordinates so the scales follow the limbs. The bite pulls and folds the fern into the mouth over about half a second. It still regrows after about 30 seconds.
 
 Walk, turns, grazing, and the pause camera were reviewed in the live game. The animation simulation sampled all four knees and ankles, the feeding transition, and fern regrowth.
+
+## 31 · One skinned dinosaur mesh
+
+> seems must be fixed.. it needs to be ONE single object.. and then rigged
+
+The legs, torso, neck, upper skull and tail are now generated as one connected surface. The jaw, eye details, claws, ridges and collar are included in the same indexed skinned mesh and use the same 41-bone skeleton. The neck and tail deform through weighted bones, which carry the motion across their joins with the torso. The eyes, lids and lower jaw retain independent movement through bones in that skeleton.
+
+Verified that the game model contains exactly one render mesh, that the main skin forms one connected component, and that vertex weights are normalized. Rechecked walking, turns and the grazing pose using the unified rig.

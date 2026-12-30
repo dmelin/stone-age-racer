@@ -2,6 +2,7 @@ import * as T from 'three';
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
 import { randomFrom } from './buggy.js';
 import { dinosaurSkin } from './dinosaur-skin.js';
+import { bindDinosaurSurface, makeSpineCurve } from './dinosaur-surface.js';
 
 const v = (x, y, z) => new T.Vector3(x, y, z);
 const hide = new T.Color(0x548f83);
@@ -21,7 +22,7 @@ function blend(a, b, width) {
   return Math.min(a, b) - Math.max(0, width - Math.abs(a - b)) ** 2 / (4 * width);
 }
 
-export function makeDinosaurRig(parent) {
+export function makeDinosaurRig(parent, { neckPoints, tailPoints, skull, decorate }) {
   const torso = new T.Bone();
   const chest = new T.Bone(), pelvis = new T.Bone();
   chest.position.set(0, 1.53, -.55);
@@ -56,20 +57,53 @@ export function makeDinosaurRig(parent) {
     }
   }
 
-  // Blend the shoulders, thighs and feet into the torso before binding the skin.
-  const size = 58, span = 4;
-  const centerY = 1.27;
-  const field = new MarchingCubes(size, skinMaterial, false, false, 45000);
+  const neck = makeSpineCurve(chestSkin, neckPoints, t => .49 - .285 * t ** .74, 9);
+  const tail = makeSpineCurve(pelvisSkin, tailPoints, t => .43 * (1 - t) ** 1.16 + .031, 9);
+  const head = new T.Bone();
+  const headOrigin = neckPoints.at(-1);
+  head.position.copy(headOrigin);
+  chestSkin.add(head);
+  const animation = decorate(chestSkin, pelvisSkin, head);
+  const bones = [torso, chest, pelvis, ...legs.flatMap(({ hip, knee, ankle }) => [hip, knee, ankle]),
+    ...neck.bones, ...tail.bones, head];
+  torso.traverse(object => { if (object.isBone && !bones.includes(object)) bones.push(object); });
+  const neckIndex = bones.indexOf(neck.bones[0]), tailIndex = bones.indexOf(tail.bones[0]);
+  const headIndex = bones.indexOf(head);
+
+  function skullDistance(x, y, z) {
+    const longitudinal = z - headOrigin.z;
+    for (let i = 0; i < skull.length - 1; i++) {
+      const [start, width, base, crown] = skull[i];
+      const [end, nextWidth, nextBase, nextCrown] = skull[i + 1];
+      if (longitudinal > start || longitudinal < end) continue;
+      const t = (longitudinal - start) / (end - start);
+      const bottom = T.MathUtils.lerp(base, nextBase, t);
+      const top = T.MathUtils.lerp(crown, nextCrown, t);
+      const yr = Math.max(.002, (top - bottom) / 2);
+      const socket = Math.exp(-(((longitudinal + .235) / .12) ** 2 + ((y - headOrigin.y - .145) / .091) ** 2));
+      const xr = Math.max(.002, T.MathUtils.lerp(width, nextWidth, t) * (1 - .10 * socket));
+      return (Math.hypot(x / xr, (y - headOrigin.y - (top + bottom) / 2) / yr) - 1) * Math.min(xr, yr);
+    }
+    return Math.max(.065, longitudinal - skull[0][0], skull.at(-1)[0] - longitudinal);
+  }
+
+  // The implicit surface joins the legs, torso, neck, upper skull and tail before skinning.
+  const size = 80, spanX = 3.25, spanY = 4.65, spanZ = 6.55;
+  const centerY = 1.98, centerZ = .37;
+  const field = new MarchingCubes(size, skinMaterial, false, false, 75000);
   field.isolation = 1;
   for (let iz = 0; iz < size; iz++) {
     for (let iy = 0; iy < size; iy++) {
       for (let ix = 0; ix < size; ix++) {
-        const x = (ix / size - .5) * span;
-        const y = (iy / size - .5) * span + centerY;
-        const z = (iz / size - .5) * span;
+        const x = (ix / size - .5) * spanX;
+        const y = (iy / size - .5) * spanY + centerY;
+        const z = (iz / size - .5) * spanZ + centerZ;
         const flank = 1 + .07 * z;
         let sdf = ellipsoid(x, y - 1.54, z - .05, .86 * flank, .77, 1.40);
         sdf = blend(sdf, ellipsoid(x, y - 1.60, z + .90, .60, .63, .55), .22);
+        if (Math.abs(x) < .75 && z < -.26 && y > 1.1) sdf = blend(sdf, neck.sample(x, y, z), .23);
+        if (Math.abs(x) < .82 && z > .54 && y > .48 && y < 1.85) sdf = blend(sdf, tail.sample(x, y, z), .21);
+        if (Math.abs(x) < .55 && z < -1.26 && y > 3.32) sdf = blend(sdf, skullDistance(x, y, z), .105);
         for (const leg of legs) {
           const dz = z - leg.z;
           if (Math.abs(dz) > .67 || Math.abs(x - leg.x) > .65) continue;
@@ -101,15 +135,29 @@ export function makeDinosaurRig(parent) {
     return { point: v(.87 * Math.sin(angle) * cross, 1.54 + .79 * Math.cos(angle) * cross, z),
       size: .077 + random() * .134, shade: .52 + random() * .45 };
   });
-  const point = new T.Vector3(), tint = new T.Color();
+  const point = new T.Vector3(), tint = new T.Color(), sample = { progress: 0, y: 0, z: 0 };
   const smooth = T.MathUtils.smoothstep;
   for (let i = 0; i < count; i++) {
     const offset = i * 3;
-    const x = points[offset] *= span / 2;
-    const y = points[offset + 1] = points[offset + 1] * span / 2 + centerY;
-    const z = points[offset + 2] *= span / 2;
+    const x = points[offset] *= spanX / 2;
+    const y = points[offset + 1] = points[offset + 1] * spanY / 2 + centerY;
+    const z = points[offset + 2] = points[offset + 2] * spanZ / 2 + centerZ;
+    normals[offset] /= spanX;
+    normals[offset + 1] /= spanY;
+    normals[offset + 2] /= spanZ;
     point.set(x, y, z);
-    const belly = (1 - smooth(y, .98, 1.27)) * smooth(y, .64, .89) * (1 - smooth(Math.abs(x), .43, .73));
+    const neckAmount = smooth(y, 1.81, 2.45) * (1 - smooth(z, -.62, -.20));
+    const tailAmount = smooth(z, 1.07, 1.68);
+    const skullAmount = smooth(y, 3.40, 3.68);
+    const flexible = Math.max(neckAmount, tailAmount);
+    const curve = tailAmount > neckAmount ? tail : neck;
+    if (flexible > .001) curve.sample(x, y, z, sample);
+    const throat = neckAmount * (1 - skullAmount) * (1 - smooth(z - sample.z, -.145, -.045))
+      * (1 - smooth(Math.abs(x), .11, .26));
+    const tailBelly = tailAmount * (1 - smooth(y - sample.y, -.10, -.024)) * (1 - smooth(z, 2.7, 3.1));
+    const torsoBelly = (1 - smooth(y, .98, 1.27)) * smooth(y, .64, .89)
+      * (1 - smooth(Math.abs(x), .43, .73)) * (1 - tailAmount);
+    const belly = Math.max(throat, tailBelly, torsoBelly);
     tint.copy(hide).lerp(cream, belly);
     for (const spot of spots) {
       const d = point.distanceTo(spot.point) * (1 + .11 * Math.sin(z * 28 + x * 22));
@@ -136,8 +184,18 @@ export function makeDinosaurRig(parent) {
     const influence = [[0, (1 - limb) * (1 - spine)], [z < 0 ? 1 : 2, (1 - limb) * spine],
       [legStart, limb * (1 - shin)], [legStart + 1, limb * shin * (1 - foot)],
       [legStart + 2, limb * shin * foot]];
+    if (flexible > .001) {
+      const firstBone = curve === tail ? tailIndex : neckIndex;
+      const segment = sample.progress * (curve.bones.length - 1);
+      const a = Math.min(curve.bones.length - 2, Math.floor(segment));
+      const mix = segment - a;
+      const arcWeight = flexible * (1 - skullAmount);
+      for (const entry of influence) entry[1] *= 1 - flexible;
+      influence.push([firstBone + a, arcWeight * (1 - mix)], [firstBone + a + 1, arcWeight * mix],
+        [headIndex, flexible * skullAmount]);
+    }
     influence.sort((a, b) => b[1] - a[1]);
-    const total = 1 - influence[4][1];
+    const total = influence.slice(0, 4).reduce((sum, entry) => sum + entry[1], 0);
     for (let j = 0; j < 4; j++) {
       lower[index + j] = influence[j][0];
       weights[index + j] = influence[j][1] / total;
@@ -150,13 +208,7 @@ export function makeDinosaurRig(parent) {
   geometry.setAttribute('color', new T.BufferAttribute(colors, 3));
   geometry.setAttribute('skinIndex', new T.BufferAttribute(lower, 4));
   geometry.setAttribute('skinWeight', new T.BufferAttribute(weights, 4));
-  const mesh = new T.SkinnedMesh(geometry, skinMaterial);
-  mesh.add(torso);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
-  parent.add(mesh);
-  mesh.bind(new T.Skeleton([torso, chest, pelvis, ...legs.flatMap(({ hip, knee, ankle }) => [hip, knee, ankle])]));
+  bindDinosaurSurface(parent, torso, geometry, skinMaterial, bones);
 
   const previous = new T.Vector3(), velocity = new T.Vector3(), target = new T.Vector3();
   const settleTarget = new T.Vector3();
@@ -164,7 +216,7 @@ export function makeDinosaurRig(parent) {
   const down = v(0, -1, 0), up = v(0, 1, 0);
   const inverse = new T.Quaternion(), heading = new T.Quaternion();
   let lastTime = -1;
-  return { chestSkin, pelvisSkin, pose(time, stride, walk, feed, turn) {
+  return { neck, tail, animation, pose(time, stride, walk, feed, turn) {
     const reset = time < lastTime || lastTime < 0;
     const elapsed = time - lastTime;
     if (reset) velocity.set(0, 0, 0);
