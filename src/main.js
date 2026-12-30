@@ -22,6 +22,8 @@ const buggyScale = .47;
 const playerEnabled = !new URLSearchParams(location.search).has('balance');
 const physicsStep = 1 / 120;
 const parkingGrace = 8.5;
+const countdownDuration = 3;
+const goDuration = .65;
 const status = document.querySelector('#status');
 const vehicleNames = { standard: 'Standard', speedster: 'Speedster', heavy: 'Heavy' };
 const roster = [
@@ -121,6 +123,7 @@ function start(renderer) {
   }
   const spectateButton = document.querySelector('#spectate');
   const raceStatus = document.querySelector('#race-status');
+  const countdownDisplay = document.querySelector('#start-countdown');
   const raceResults = document.querySelector('#race-results');
   const resetButton = document.querySelector('#reset');
   if (!playerEnabled) {
@@ -144,6 +147,18 @@ function start(renderer) {
   const finishers = [];
   let intermission = 0;
   let parkingTime = 0;
+  let countdownRemaining = 0;
+  let goRemaining = 0;
+
+  const runningStatus = () => buggy ? 'Race underway · ' + lapsPerRace + ' laps'
+    : 'Race ' + raceNumber + ' of ' + racesPerSeries + ' · ' + lapsPerRace + ' laps';
+
+  function showCountdown() {
+    const text = countdownRemaining > 0 ? String(Math.ceil(countdownRemaining)) : goRemaining > 0 ? 'GO!' : '';
+    countdownDisplay.hidden = paused || !text;
+    countdownDisplay.toggleAttribute('data-go', text === 'GO!');
+    if (countdownDisplay.textContent !== text) countdownDisplay.textContent = text;
+  }
 
   function setGrid(model, opponentCount) {
     const primary = garage.slice(0, 3);
@@ -170,6 +185,8 @@ function start(renderer) {
   function showSetup() {
     ready = true;
     paused = false;
+    countdownRemaining = goRemaining = 0;
+    showCountdown();
     keyboard.clear();
     pointers.clear();
     drivers.length = 0;
@@ -190,8 +207,10 @@ function start(renderer) {
     resumeButton.hidden = true;
     stageRivals(drivers, raceNumber, buggy);
     raceLog.startRace(raceNumber, drivers);
-    raceStatus.textContent = buggy ? 'Race underway · ' + lapsPerRace + ' laps'
-      : 'Race ' + raceNumber + ' of ' + racesPerSeries + ' · ' + lapsPerRace + ' laps';
+    countdownRemaining = countdownDuration;
+    goRemaining = 0;
+    raceStatus.textContent = 'Get ready · ' + lapsPerRace + ' laps';
+    showCountdown();
     if (buggy) {
       resetDriver(buggy);
       trackPosition(buggy.start, buggy.lane, buggy.root.position);
@@ -266,7 +285,6 @@ function start(renderer) {
     racePanel.hidden = false;
     main.classList.remove('in-setup');
     restartSeries();
-    raceLog.write('green-flag');
   }
 
   function setPaused(value) {
@@ -274,8 +292,9 @@ function start(renderer) {
     keyboard.clear();
     pointers.clear();
     resumeButton.hidden = !paused;
-    raceStatus.textContent = paused ? 'Paused' : winner ? 'Finished · Place ' + finishers.length
-      : 'Race underway · ' + lapsPerRace + ' laps';
+    raceStatus.textContent = paused ? 'Paused' : countdownRemaining > 0 ? 'Get ready · ' + lapsPerRace + ' laps'
+      : winner ? 'Finished · Place ' + finishers.length : runningStatus();
+    showCountdown();
   }
 
   function toggleFocus() {
@@ -354,7 +373,7 @@ function start(renderer) {
   function step(dt) {
     presentation.capture();
     dinosaur.step(drivers, dt);
-    if (ready || paused) {
+    if (ready || paused || countdownRemaining > 0) {
       foliage.step([], dt);
       return;
     }
@@ -444,9 +463,26 @@ function start(renderer) {
 
   let previous = performance.now();
   function frame(now) {
-    const dt = Math.min((now - previous) / 1000, .05);
+    const elapsed = Math.max(0, (now - previous) / 1000);
+    const dt = Math.min(elapsed, .05);
     previous = now;
-    accumulator += dt;
+    let advanceBy = dt;
+    if (!paused && countdownRemaining > 0) {
+      const timeToGo = countdownRemaining;
+      countdownRemaining = Math.max(0, countdownRemaining - elapsed);
+      if (countdownRemaining === 0) {
+        advanceBy = Math.min(dt, elapsed - timeToGo);
+        accumulator = 0;
+        goRemaining = goDuration;
+        raceStatus.textContent = runningStatus();
+        raceLog.write('green-flag');
+      }
+      showCountdown();
+    } else if (!paused && goRemaining > 0) {
+      goRemaining = Math.max(0, goRemaining - elapsed);
+      if (goRemaining === 0) showCountdown();
+    }
+    accumulator += advanceBy;
     while (accumulator >= physicsStep) {
       step(physicsStep);
       accumulator -= physicsStep;

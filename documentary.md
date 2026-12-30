@@ -367,3 +367,11 @@ Verified that the game model contains exactly one render mesh, that the main ski
 The ready and pause views track the grazer using the same fixed offset, angle, and tilt-shift as the racing camera. The start screen lists the Standard, Speedster, and Heavy with their current mass, handling, and speed ratings. It opens with Heavy and two opponents selected. The opponent selector supports one to five rivals, and the standings show only the resulting field. Larger fields reuse the existing vehicle types with distinct race numbers and a second starting row.
 
 The player starts in the middle of the front row, with the grid set back from the finish arch for visibility. Space on the grid was verified for every field size, and the two- and six-car races were started in the browser with different player vehicles.
+
+## 33 · Starting countdown
+
+> add a countdown when the race is started before it actually starts
+
+Once the grid is staged, the race camera shows 3, 2, 1, then GO. Cars stay on the grid and the race clock stays at zero through the countdown. Controls and AI start together at the logged green flag. Pause freezes the count and returning to setup cancels it. The same countdown runs before each AI-only race.
+
+Verified the starting state and transition into racing in the browser. The timing check covered all cues, pause, and a single green flag with only post-countdown time passed to the race.
