@@ -335,3 +335,19 @@ Finishers choose an off-road pull-off, reserve a space and brake to a stop. The 
 The first pass used separate limb meshes. The shoulders, hips, shins and feet now share one skin bound to a 15-bone rig. The chest and pelvis flex separately during steps and turns. The legs solve for ground-relative ankle targets, and the shorter neck and tail follow the body's motion with a delay along their length. The neck lowers gradually for grazing and the jaw hinges when chewing.
 
 The grazer picks reachable ferns from a navigation grid inset from the dirt by 3.65 metres for body and tail clearance. It routes around occupied ground and can wait when a car blocks its way. Its torso works as a moving set of solid rock contacts for the existing car physics. Simulated 95 seconds of movement and feeding. The grazer stayed inside the clearance boundary, and the first fern returned 30 seconds after being eaten.
+
+## 30 · Grazer close-up and animation pass
+
+> ok, check him walking, turning and eating in the actual game.. if he still looks stiff or his feet slide, tune it until it feels like an animal - also check if it looks like he limps or has a knee broken...
+>
+> when he eats plants, they need to vanish smoothly, increase the realism factor for the dino textures as well
+>
+> make the pause/menu camera follow the dino, so we can both look
+>
+> fix the sphere eyes and the painted on smile.. make it generically more real
+
+The ready and pause views follow the grazer at a closer angle. Escape pauses the race while the grazer carries on. Resume returns the camera to the car. The close-up exposed an extended stance and a raised rear foot at the start of grazing. Foot contacts now stay in world space through stance, and the knees solve toward stable forward or rearward bend directions. Steps land under the body after the grazer turns. A foot left at the edge of its reach takes a short settling step.
+
+The face now has a shaped muzzle, inset eyes with lids, recessed-looking nostrils, and a separate jaw with an actual mouth opening. Skin relief and color variation use bind-pose coordinates so the scales follow the limbs. The bite pulls and folds the fern into the mouth over about half a second. It still regrows after about 30 seconds.
+
+Walk, turns, grazing, and the pause camera were reviewed in the live game. The animation simulation sampled all four knees and ankles, the feeding transition, and fern regrowth.

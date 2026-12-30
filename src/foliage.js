@@ -205,9 +205,14 @@ export function makeFoliage(scene, debris, foodPositions = []) {
   });
   const forage = batches[0].plants.flatMap((plant, i) => plant.food ? [{
     x: plant.x, z: plant.z, available: () => !plant.regrow,
-    eat() {
+    eat(grazer) {
       if (plant.regrow) return false;
       plant.regrow = 30;
+      const dx = (grazer?.x ?? plant.x) - plant.x;
+      const dz = (grazer?.z ?? plant.z) - plant.z;
+      const distance = Math.max(.1, Math.hypot(dx, dz));
+      plant.pullX = dx / distance;
+      plant.pullZ = dz / distance;
       plant.damage = 0;
       batches[0].wear.setX(i, 0);
       batches[0].wear.needsUpdate = true;
@@ -216,16 +221,23 @@ export function makeFoliage(scene, debris, foodPositions = []) {
   }] : []);
 
   function posePlant(plant, mesh, i) {
-    const bend = Math.hypot(plant.bendX, plant.bendZ);
+    const eatenFor = plant.regrow ? 30 - plant.regrow : 0;
+    const folding = T.MathUtils.smoothstep(eatenFor, 0, .56);
+    const pulling = plant.regrow ? Math.sin(Math.PI * folding) : 0;
+    const bendX = plant.bendX + (plant.pullX ?? 0) * pulling * .90;
+    const bendZ = plant.bendZ + (plant.pullZ ?? 0) * pulling * .90;
+    const bend = Math.hypot(bendX, bendZ);
     heading.setFromAxisAngle(up, plant.yaw);
     pose.quaternion.copy(heading);
     if (bend > .001) {
-      axis.set(plant.bendZ / bend, 0, -plant.bendX / bend);
+      axis.set(bendZ / bend, 0, -bendX / bend);
       pose.quaternion.setFromAxisAngle(axis, Math.min(.95, bend)).multiply(heading);
     }
-    pose.position.set(plant.x, .014, plant.z);
-    const growth = plant.regrow ? T.MathUtils.smoothstep(30 - plant.regrow, 25, 30) : 1;
-    pose.scale.setScalar(plant.scale * Math.max(.001, growth));
+    pose.position.set(plant.x + (plant.pullX ?? 0) * .25 * pulling,
+      .014 + .16 * pulling, plant.z + (plant.pullZ ?? 0) * .25 * pulling);
+    const growth = plant.regrow ? 1 - folding + T.MathUtils.smoothstep(eatenFor, 25, 30) : 1;
+    pose.scale.set(plant.scale * Math.max(.001, growth),
+      plant.scale * Math.max(.001, growth ** .74), plant.scale * Math.max(.001, growth));
     pose.updateMatrix();
     mesh.setMatrixAt(i, pose.matrix);
   }

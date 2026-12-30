@@ -82,6 +82,10 @@ function start(renderer) {
   const focus = makeFocus(renderer, camera);
   const follow = new T.Vector3();
   const cameraOffset = new T.Vector3(8, 29, 17);
+  const dinoOffset = new T.Vector3();
+  const viewOffset = cameraOffset.clone();
+  let dinoViewTime = 0;
+  let dinoCameraBlend = 0;
   const sunOffset = new T.Vector3(-6, 13, -5);
   const aim = new T.Vector3();
 
@@ -107,6 +111,7 @@ function start(renderer) {
   let raceNumber = 1;
   let winner = null;
   let ready = false;
+  let paused = false;
   const finishers = [];
   let intermission = 0;
   let parkingTime = 0;
@@ -115,6 +120,8 @@ function start(renderer) {
     winner = null;
     parkingTime = 0;
     ready = Boolean(buggy);
+    paused = false;
+    startButton.textContent = 'Start race';
     finishers.length = 0;
     startButton.hidden = !ready;
     stageRivals(drivers, raceNumber, buggy);
@@ -134,12 +141,15 @@ function start(renderer) {
       entry.finished = false;
     }
     speedFactor = 1;
-    follow.copy(watched().root.position);
     tireTracks.reset();
     spray.reset();
     parking.reset();
     foliage.reset();
     dinosaur.reset();
+    dinoViewTime = 0;
+    dinoCameraBlend = Number(ready && dinosaur.visible);
+    follow.copy(dinoCameraBlend ? dinosaur.position : watched().root.position);
+    viewOffset.copy(dinoCameraBlend ? dinoOffset.set(-8.8, 5.2, -7.0) : cameraOffset);
     vines.reset();
     leafDebris.reset();
   }
@@ -183,11 +193,25 @@ function start(renderer) {
   }
 
   function startPlayerRace() {
+    if (paused) {
+      setPaused(false);
+      return;
+    }
     if (!ready) return;
     ready = false;
     startButton.hidden = true;
     raceStatus.textContent = 'Race underway · ' + lapsPerRace + ' laps';
     raceLog.write('green-flag');
+  }
+
+  function setPaused(value) {
+    paused = value;
+    keyboard.clear();
+    pointers.clear();
+    startButton.hidden = !paused;
+    startButton.textContent = paused ? 'Resume race' : 'Start race';
+    raceStatus.textContent = paused ? 'Paused' : winner ? 'Finished · Place ' + finishers.length
+      : 'Race underway · ' + lapsPerRace + ' laps';
   }
 
   function toggleFocus() {
@@ -205,6 +229,11 @@ function start(renderer) {
 
   window.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (buggy && event.code === 'Escape' && !ready) {
+      event.preventDefault();
+      if (!event.repeat) setPaused(!paused);
+      return;
+    }
     if (!buggy && event.code === 'KeyC') {
       if (!event.repeat) watchNext();
       return;
@@ -260,8 +289,8 @@ function start(renderer) {
   function step(dt) {
     presentation.capture();
     dinosaur.step(drivers, dt);
-    if (ready) {
-      foliage.step(drivers, dt);
+    if (ready || paused) {
+      foliage.step([], dt);
       return;
     }
     const contactFade = Math.exp(-22 * dt);
@@ -364,11 +393,22 @@ function start(renderer) {
     updateDizzyMarkers(now);
     const cameraTarget = watched();
     const cameraSpeedFactor = buggy ? speedFactor : 1;
-    aim.copy(cameraTarget.root.position).addScaledVector(cameraTarget.velocity, .17 * cameraSpeedFactor);
-    follow.lerp(aim, 1 - Math.exp(-4.3 * dt));
-    camera.position.copy(follow).add(cameraOffset);
+    const watchDino = (ready || paused) && dinosaur.visible;
+    const blend = 1 - Math.exp(-4.3 * dt);
+    dinoCameraBlend += (Number(watchDino) - dinoCameraBlend) * blend;
+    if (watchDino) {
+      dinoViewTime += dt;
+      const orbit = -.90 + Math.sin(dinoViewTime * .14) * .46;
+      dinoOffset.set(Math.sin(orbit) * 11.25, 5.2, -Math.cos(orbit) * 11.25);
+      aim.copy(dinosaur.position);
+    } else {
+      aim.copy(cameraTarget.root.position).addScaledVector(cameraTarget.velocity, .17 * cameraSpeedFactor);
+    }
+    follow.lerp(aim, blend);
+    viewOffset.lerp(watchDino ? dinoOffset : cameraOffset, blend);
+    camera.position.copy(follow).add(viewOffset);
     aim.copy(follow);
-    aim.y = 1.85;
+    aim.y = T.MathUtils.lerp(1.85, 1.64, dinoCameraBlend);
     camera.lookAt(aim);
     sun.target.position.copy(follow);
     sun.position.copy(follow).add(sunOffset);
@@ -387,7 +427,7 @@ function start(renderer) {
     }
     try {
       dinosaur.render();
-      focus.draw(scene, blur);
+      focus.draw(scene, blur && dinoCameraBlend < .45);
     } finally {
       presentation.restore();
     }

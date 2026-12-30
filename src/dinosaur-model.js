@@ -1,22 +1,25 @@
 import * as T from 'three';
 import { makeDinosaurRig } from './dinosaur-rig.js';
+import { dinosaurSkin } from './dinosaur-skin.js';
 
 const v = (x, y, z) => new T.Vector3(x, y, z);
-const skin = new T.Color(0x5c9589);
+const skin = new T.Color(0x548f83);
 const cream = new T.Color(0xdbc38b);
 const markings = new T.Color(0x3e746f);
-const hide = new T.MeshStandardMaterial({ color: skin, roughness: .87 });
-const patterned = new T.MeshStandardMaterial({ vertexColors: true, roughness: .88 });
-const belly = new T.MeshStandardMaterial({ color: cream, roughness: .85 });
-const ridge = new T.MeshStandardMaterial({ color: 0x43786c, roughness: .9 });
+const hide = dinosaurSkin({ color: skin, roughness: .87 });
+const patterned = dinosaurSkin({ vertexColors: true, roughness: .88 });
+const ridge = dinosaurSkin({ color: 0x43786c, roughness: .9 });
 const dark = new T.MeshStandardMaterial({ color: 0x2d4138, roughness: .78 });
 const nails = new T.MeshStandardMaterial({ color: 0xd5c8a9, roughness: .90 });
-const sclera = new T.MeshStandardMaterial({ color: 0xfff5dd, roughness: .44 });
+const sclera = new T.MeshStandardMaterial({ color: 0xc5ac78, roughness: .44 });
 const iris = new T.MeshStandardMaterial({ color: 0x624b32, roughness: .45 });
 const pupil = new T.MeshStandardMaterial({ color: 0x181916, roughness: .30 });
 const gleam = new T.MeshBasicMaterial({ color: 0xfffbde });
 
 function piece(parent, geometry, material, position) {
+  if ([hide, patterned, ridge].includes(material)) {
+    geometry.setAttribute('hideRest', geometry.attributes.position.clone());
+  }
   const mesh = new T.Mesh(geometry, material);
   mesh.position.copy(position);
   mesh.castShadow = true;
@@ -61,6 +64,7 @@ function taperedSkin(parent, { radius, tail }) {
   mesh.frustumCulled = false;
   const axis = v(1, 0, 0), center = new T.Vector3(), tangent = new T.Vector3(), side = new T.Vector3(), across = new T.Vector3();
   const path = new T.CatmullRomCurve3();
+  let bound = false;
   return function pose(points) {
     path.points = points;
     for (let i = 0; i <= rings; i++) {
@@ -80,40 +84,96 @@ function taperedSkin(parent, { radius, tail }) {
       }
     }
     geo.attributes.position.needsUpdate = true;
+    if (!bound) {
+      geo.attributes.hideRest.copy(geo.attributes.position);
+      bound = true;
+    }
     geo.computeVertexNormals();
   };
+}
+
+function headShell(parent, material, sections, underjaw = false) {
+  const edges = new T.CatmullRomCurve3(sections.map(([z, width, bottom]) => v(z, width, bottom)));
+  const crowns = new T.CatmullRomCurve3(sections.map(([z, width, bottom, top]) => v(z, width, top)));
+  const rings = 32, sides = 48;
+  const points = [], indices = [], colors = [];
+  const shade = new T.Color();
+  for (let i = 0; i <= rings; i++) {
+    const { x: z, y: width, z: bottom } = edges.getPoint(i / rings);
+    const top = crowns.getPoint(i / rings).z;
+    for (let j = 0; j < sides; j++) {
+      const angle = j * Math.PI * 2 / sides;
+      const sine = Math.sin(angle), cosine = Math.cos(angle);
+      const y = (top + bottom) * .5 + Math.sign(sine) * Math.abs(sine) ** .79 * (top - bottom) * .5;
+      const x = Math.sign(cosine) * Math.abs(cosine) ** .85 * Math.max(.001, width);
+      const socket = Math.exp(-(((z + .235) / .12) ** 2 + ((y - .145) / .091) ** 2));
+      points.push(x * (1 - .11 * socket), y, z);
+      if (underjaw) {
+        shade.copy(skin).lerp(cream, 1 - T.MathUtils.smoothstep(sine, -.8, -.07));
+        colors.push(shade.r, shade.g, shade.b);
+      }
+      if (i < rings) {
+        const a = i * sides + j, b = i * sides + (j + 1) % sides;
+        indices.push(a, a + sides, b, b, a + sides, b + sides);
+      }
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(points, 3));
+  if (underjaw) geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return piece(parent, geo, material, v(0, 0, 0));
 }
 
 function makeHead(parent) {
   const head = new T.Group();
   parent.add(head);
-  oval(head, hide, v(0, .045, -.06), [.37, .39, .44], 30);
-  oval(head, hide, v(0, -.055, -.38), [.40, .245, .43], 32);
+  headShell(head, hide, [
+    [.33, .002, .05, .06], [.25, .22, -.11, .26], [.07, .35, -.15, .35],
+    [-.18, .35, -.145, .32], [-.36, .30, -.15, .23], [-.53, .28, -.17, .14],
+    [-.68, .25, -.17, .10], [-.77, .16, -.145, .048], [-.80, .002, -.061, -.056]
+  ]);
   const jaw = new T.Group();
-  jaw.position.set(0, -.18, -.03);
+  jaw.position.set(0, -.098, .09);
   head.add(jaw);
-  oval(jaw, belly, v(0, -.013, -.28), [.385, .145, .43], 28);
+  headShell(jaw, patterned, [
+    [.07, .002, -.073, -.071], [-.07, .23, -.179, -.040],
+    [-.27, .322, -.178, -.031], [-.48, .268, -.145, -.041],
+    [-.67, .24, -.124, -.050], [-.81, .153, -.102, -.044], [-.87, .002, -.061, -.060]
+  ], true);
+  const innerMouth = new T.MeshStandardMaterial({ color: 0x4c3b35, roughness: .88 });
+  headShell(jaw, innerMouth, [
+    [-.03, .002, -.058, -.056], [-.17, .22, -.060, -.033],
+    [-.37, .268, -.063, -.039], [-.63, .224, -.085, -.063],
+    [-.82, .11, -.082, -.066], [-.85, .002, -.073, -.071]
+  ]);
   const eyes = [];
   for (const sign of [-1, 1]) {
     const eye = new T.Group();
-    eye.position.set(sign * .282, .215, -.225);
-    eye.rotation.y = -sign * .64;
+    eye.position.set(sign * .307, .164, -.225);
+    eye.rotation.y = -sign * 1.15;
+    eye.rotation.x = .055;
     head.add(eye);
-    oval(eye, hide, v(0, .056, .031), [.143, .105, .083]);
-    oval(eye, sclera, v(0, 0, -.055), [.119, .151, .090]);
-    oval(eye, iris, v(-sign * .010, -.006, -.127), [.064, .087, .035], 16);
-    oval(eye, pupil, v(-sign * .008, -.003, -.156), [.041, .063, .020], 16);
-    oval(eye, gleam, v(-.022, .025, -.173), [.015, .020, .008], 12);
-    eyes.push(eye);
-    const nostril = oval(head, dark, v(sign * .157, .067, -.727), [.038, .026, .016], 13);
-    nostril.rotation.y = -sign * .36;
-    line(jaw, [v(sign * .369, .12, -.155), v(sign * .371, .027, -.295), v(sign * .305, -.010, -.48), v(sign * .18, -.015, -.612)], .012, dark);
+    const eyeSurface = new T.Group();
+    eye.add(eyeSurface);
+    oval(eye, ridge, v(0, 0, .013), [.128, .088, .042], 24);
+    oval(eyeSurface, sclera, v(0, 0, -.023), [.096, .058, .026], 24);
+    oval(eyeSurface, iris, v(-sign * .018, -.002, -.044), [.058, .053, .014], 22);
+    oval(eyeSurface, pupil, v(-sign * .021, -.003, -.057), [.032, .036, .008], 20);
+    oval(eyeSurface, gleam, v(-sign * .028, .015, -.064), [.010, .013, .003], 12);
+    const top = line(eye, [v(-.102, .004, -.021), v(-.076, .051, -.035), v(.012, .065, -.038),
+      v(.072, .043, -.033), v(.104, -.002, -.020)], .019, hide);
+    line(eye, [v(-.101, .001, -.023), v(-.059, -.043, -.040), v(.026, -.048, -.041),
+      v(.077, -.026, -.033), v(.103, -.003, -.021)], .013, hide);
+    eyes.push({ eyeSurface, top });
+    const nostril = oval(head, dark, v(sign * .166, .026, -.744), [.034, .013, .008], 16);
+    nostril.rotation.set(.28, -sign * .70, sign * .27);
   }
   return { head, jaw, eyes };
 }
-
 const upright = [v(0, 1.48, -.82), v(0, 2.06, -1.08), v(0, 2.71, -1.28), v(0, 3.32, -1.39), v(0, 3.68, -1.69)];
-const grazing = [v(0, 1.48, -.82), v(0, 1.51, -1.21), v(0, 1.24, -1.74), v(0, .78, -2.13), v(0, .52, -2.40)];
+const grazing = [v(0, 1.48, -.82), v(0, 1.51, -1.19), v(0, 1.28, -1.60), v(0, .91, -1.95), v(0, .65, -2.14)];
 
 export function makeDinosaurModel(scene) {
   const root = new T.Group();
@@ -165,11 +225,14 @@ export function makeDinosaurModel(scene) {
       head.rotation.x = -feed * .32 - Math.sin(stride * 2 - .45) * walk * .060;
       head.rotation.y = (Math.sin(time * .82) * .13 + turn * .10) * (1 - feed);
       head.rotation.z = -Math.cos(stride - .38) * walk * .062;
-      jaw.rotation.x = -.045 + Math.sin(time * 12) * .16 * chewing;
+      jaw.rotation.x = .015 - (.10 + Math.sin(time * 11) * .065) * chewing;
       const blink = Math.max(.11, Math.min(1, Math.abs((time + 1.13) % 4.7 - 2.10) * 10));
-      for (const eye of eyes) eye.scale.y = blink;
+      for (const { eyeSurface, top } of eyes) {
+        eyeSurface.scale.y = blink;
+        top.position.y = -.046 * (1 - blink);
+      }
       const tailLine = [
-        v(0, 1.40, 1.09), v(.04, 1.26, 1.67), v(.13, 1.03, 2.22),
+        v(0, 1.41, .83), v(.04, 1.26, 1.59), v(.13, 1.03, 2.22),
         v(.28, .94, 2.76), v(.49, 1.08, 3.19)
       ];
       for (let i = 1; i < tailLine.length; i++) {

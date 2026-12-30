@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { MathUtils, Vector3 } from 'three';
 import { isInfield, trackLength, trackPosition } from './track.js';
 import { makeDinosaurModel } from './dinosaur-model.js';
 
@@ -97,9 +97,9 @@ export function makeDinosaur(scene, habitat, forage) {
         if (!plant.available()) continue;
         for (const candidate of queue) {
           const reach = distance(plant, candidate);
-          if (reach < 2.35 || reach > 2.75) continue;
+          if (reach < 2.50 || reach > 2.97) continue;
           if (drivers.some(driver => distance(candidate, driver.root.position) < carClearance)) continue;
-          const score = distance(node, candidate) + distance(node, plant) * .5 + Math.abs(reach - 2.55);
+          const score = distance(node, candidate) + distance(node, plant) * .5 + Math.abs(reach - 2.78) * 2;
           if (score >= cost) continue;
           destination = candidate;
           target = plant;
@@ -139,6 +139,8 @@ export function makeDinosaur(scene, habitat, forage) {
 
   reset();
   return {
+    position,
+    visible: model.root.visible,
     colliders: node ? colliders : [],
     reset,
     step(drivers, dt) {
@@ -151,7 +153,7 @@ export function makeDinosaur(scene, habitat, forage) {
       if (feeding > 0) {
         feeding += dt;
         facing = target;
-        if (feeding >= 1.65 && target.available()) target.eat();
+        if (feeding >= 1.65 && target.available()) target.eat(position);
         if (feeding >= 3.4) {
           feeding = 0;
           hunger = 9 + Math.sin(time) * 2;
@@ -168,14 +170,16 @@ export function makeDinosaur(scene, habitat, forage) {
           const d = distance(next, position);
           if (d < .001) node = route.shift();
           else {
-            const amount = Math.min(1, dt * 1.18 / d);
+            const direction = Math.atan2(position.x - next.x, position.z - next.z);
+            const forward = MathUtils.smoothstep(Math.cos(direction - yaw), .91, .997);
+            const amount = Math.min(1, dt * 1.13 * forward / d);
             const prospective = { x: position.x + (next.x - position.x) * amount,
               z: position.z + (next.z - position.z) * amount };
+            facing = next;
             if (clearMove(position, prospective, drivers)) {
-              facing = next;
               position.x = prospective.x;
               position.z = prospective.z;
-              moving = true;
+              moving = forward;
               if (amount === 1) node = route.shift();
             } else if (retry <= 0) {
               // Return to the last graph node before choosing another route.
@@ -199,15 +203,17 @@ export function makeDinosaur(scene, habitat, forage) {
       if (facing && distance(position, facing) > .001 &&
         drivers.every(driver => distance(position, driver.root.position) >= carClearance)) {
         const heading = Math.atan2(position.x - facing.x, position.z - facing.z);
-        const change = Math.atan2(Math.sin(heading - yaw), Math.cos(heading - yaw)) * (1 - Math.exp(-4 * dt));
+        const error = Math.atan2(Math.sin(heading - yaw), Math.cos(heading - yaw));
+        const change = MathUtils.clamp(error * 3.8, -1.65, 1.65) * dt;
         yaw += change;
-        yawRate = Math.max(-1, Math.min(1, change / (2.5 * dt)));
+        yawRate = change / (1.65 * dt);
       }
       turn += (yawRate - turn) * (1 - Math.exp(-4.5 * dt));
       model.root.rotation.y = yaw;
-      walk += (Number(moving) - walk) * (1 - Math.exp(-7 * dt));
+      const activity = Math.max(Number(moving), Math.abs(yawRate) * .78);
+      walk += (activity - walk) * (1 - Math.exp(-7 * dt));
       feed += (Number(feeding > 0 && feeding < 2.85) - feed) * (1 - Math.exp(-4 * dt));
-      stride += walk * dt * 6.3;
+      stride += walk * dt * 7.2;
       placeColliders();
     },
     render() {
