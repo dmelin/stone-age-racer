@@ -1,13 +1,12 @@
 import * as T from 'three';
 import { randomFrom } from './buggy.js';
 import { makeArches, makeLapTracker, recordCrossing } from './checkpoints.js';
-import { bumpCars, driveRival, groundSpeedFactor, hitLargeRocks, makeDriver, resetDriver, resetRival, rideOverRocks } from './driving.js';
+import { bumpCars, driveRival, groundSpeedFactor, hitLargeRocks, makeDriver, maxSpeed, resetDriver, resetRival, rideOverRocks, steerPlayer } from './driving.js';
 import { makeGround } from './ground.js';
 import { containBuggy, makeTrack, startingYaw, trackPosition } from './track.js';
 import { makeFocus } from './focus.js';
 import './style.css';
 
-const maxSpeed = 15.5;
 const buggyScale = .47;
 const gridDistance = -3.4;
 const random = randomFrom(23);
@@ -54,8 +53,6 @@ function start() {
   const sunOffset = new T.Vector3(-6, 13, -5);
   const aim = new T.Vector3();
   const velocity = buggy.velocity;
-  const forward = new T.Vector3();
-  const right = new T.Vector3();
   const world = new T.Vector3();
 
   const stamp = new T.Object3D();
@@ -94,8 +91,6 @@ function start() {
   const speedText = document.querySelector('#speed');
   const meter = document.querySelector('#meter-fill');
   let blur = true;
-  let yaw = startingYaw;
-  let steer = 0;
   let markCursor = 0;
   let dustCursor = 0;
   let distanceSinceMark = 0;
@@ -108,10 +103,8 @@ function start() {
     for (const rival of rivals) resetRival(rival);
     trackPosition(gridDistance, 0, buggy.root.position);
     for (const entry of entries) entry.progress = makeLapTracker(entry.driver.root.position);
-    yaw = startingYaw;
-    steer = 0;
     speedFactor = 1;
-    buggy.root.rotation.y = yaw;
+    buggy.root.rotation.y = startingYaw;
     follow.copy(buggy.root.position);
     marks.count = 0;
     markCursor = 0;
@@ -181,7 +174,7 @@ function start() {
       wheel.steer.getWorldPosition(world);
       const skidding = drifting || slip > 1.3;
       stamp.position.set(world.x, .011, world.z);
-      stamp.rotation.y = yaw;
+      stamp.rotation.y = buggy.root.rotation.y;
       stamp.scale.set((skidding ? .47 : .28) * buggyScale, 1, length + .08);
       stamp.updateMatrix();
       marks.setMatrixAt(markCursor, stamp.matrix);
@@ -206,25 +199,8 @@ function start() {
     const input = Number(held('KeyW', 'ArrowUp')) - Number(held('KeyS', 'ArrowDown'));
     const turn = Number(held('KeyA', 'ArrowLeft')) - Number(held('KeyD', 'ArrowRight'));
     const drifting = held('Space');
-    forward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
-    right.set(Math.cos(yaw), 0, -Math.sin(yaw));
-    let longitudinal = velocity.dot(forward);
-    const lateral = velocity.dot(right);
-    steer = T.MathUtils.damp(steer, turn, 11, dt);
-    if (input) {
-      const braking = longitudinal * input < -.12;
-      longitudinal += input * (braking ? 16 : input > 0 ? 8.6 : 5.2) * dt;
-    }
-    longitudinal *= Math.exp(-(drifting ? .85 : input ? .28 : 1.05) * dt);
-    longitudinal = T.MathUtils.clamp(longitudinal, -5.3, maxSpeed);
-    const sideGrip = drifting || Math.abs(buggy.yawRate) > 1.4 ? 1.45 : 7.0;
-    velocity.copy(forward).multiplyScalar(longitudinal).addScaledVector(right, lateral * Math.exp(-sideGrip * dt));
-    const rate = T.MathUtils.smoothstep(Math.abs(longitudinal), 0, 3.1);
-    yaw += (steer * rate * Math.sign(longitudinal) * (drifting ? 2.10 : 1.63) + buggy.yawRate) * dt;
-    buggy.yawRate *= Math.exp(-2.2 * dt);
-
+    const { longitudinal, lateral, turnResponse } = steerPlayer(buggy, input, turn, drifting, dt);
     const position = buggy.root.position;
-    buggy.root.rotation.y = yaw;
     speedFactor = groundSpeedFactor(buggy);
     position.addScaledVector(velocity, dt * speedFactor);
     hitLargeRocks(buggy, rocks);
@@ -235,9 +211,9 @@ function start() {
     bumpCars(rivals[0], rivals[1]);
     containBuggy(position, velocity, 1.65 * buggyScale);
     for (const { driver, progress } of entries) recordCrossing(progress, driver.root.position);
-    rideOverRocks(buggy, rocks, dt, input * rate * .025, steer * rate * (drifting ? -.073 : -.045));
+    rideOverRocks(buggy, rocks, dt, input * turnResponse * .025, buggy.steering * turnResponse * (drifting ? -.073 : -.045));
     for (const wheel of buggy.wheels) {
-      if (wheel.front) wheel.steer.rotation.y = steer * .41;
+      if (wheel.front) wheel.steer.rotation.y = buggy.steering * .52;
       wheel.spin.rotation.x -= longitudinal * dt * speedFactor / (wheel.radius * buggyScale);
     }
     leaveTrail(velocity.length() * speedFactor, Math.abs(lateral), drifting, dt);

@@ -6,6 +6,47 @@ const bumperRadius = .77;
 const bumperOffset = .42;
 const inverseYawInertia = 2.8;
 const blockingHeight = .33;
+export const maxSpeed = 15.5;
+
+const playerForward = new T.Vector3();
+const playerRight = new T.Vector3();
+
+export function steerPlayer(driver, throttle, turn, drifting, dt) {
+  const { root, velocity } = driver;
+  const yaw = root.rotation.y;
+  playerForward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+  playerRight.set(Math.cos(yaw), 0, -Math.sin(yaw));
+  let forwardSpeed = velocity.dot(playerForward);
+  const sidewaysSpeed = velocity.dot(playerRight);
+
+  driver.steering = T.MathUtils.damp(driver.steering, turn, 19, dt);
+  if (throttle) {
+    const braking = forwardSpeed * throttle < -.12;
+    forwardSpeed += throttle * (braking ? 21 : throttle > 0 ? 8.6 : 5.2) * dt;
+  }
+  forwardSpeed *= Math.exp(-(drifting ? .73 : throttle ? .28 : 1.05) * dt);
+  forwardSpeed = T.MathUtils.clamp(forwardSpeed, -5.3, maxSpeed);
+
+  const speed = Math.abs(forwardSpeed);
+  const turnResponse = T.MathUtils.smoothstep(speed, 0, 2.35);
+  const roadRate = 2.85 + .48 * T.MathUtils.smoothstep(speed, 2, 6)
+    - .33 * T.MathUtils.smoothstep(speed, 9, maxSpeed);
+  const steeringRate = driver.steering * turnResponse * Math.sign(forwardSpeed) * (drifting ? 3.05 : roadRate);
+  const heading = yaw + (steeringRate + driver.yawRate) * dt;
+  const inSpin = Math.abs(driver.yawRate) > 1.4;
+  root.rotation.y = heading;
+  driver.yawRate *= Math.exp(-2.2 * dt);
+
+  // Resolve the moving tires against the new heading so grip takes effect this step.
+  velocity.copy(playerForward).multiplyScalar(forwardSpeed).addScaledVector(playerRight, sidewaysSpeed);
+  playerForward.set(-Math.sin(heading), 0, -Math.cos(heading));
+  playerRight.set(Math.cos(heading), 0, -Math.sin(heading));
+  const grip = inSpin ? 2.1 : drifting ? 4.7 : 25;
+  const longitudinal = velocity.dot(playerForward);
+  const lateral = velocity.dot(playerRight) * Math.exp(-grip * dt);
+  velocity.copy(playerForward).multiplyScalar(longitudinal).addScaledVector(playerRight, lateral);
+  return { longitudinal, lateral, turnResponse };
+}
 
 export function makeDriver(scene, number, scale, colors) {
   const car = makeBuggy(number, colors);
@@ -16,6 +57,7 @@ export function makeDriver(scene, number, scale, colors) {
     velocity: new T.Vector3(),
     knock: new T.Vector3(),
     offset: new T.Vector3(),
+    steering: 0,
     yawRate: 0,
     yawOffset: 0,
     hopSpeed: 0,
@@ -29,6 +71,7 @@ export function resetDriver(driver) {
   driver.velocity.set(0, 0, 0);
   driver.knock.set(0, 0, 0);
   driver.offset.set(0, 0, 0);
+  driver.steering = 0;
   driver.yawRate = 0;
   driver.yawOffset = 0;
   driver.hopSpeed = 0;

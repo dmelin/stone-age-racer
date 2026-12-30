@@ -116,3 +116,11 @@ Reworked each arch as an opening through a broad piece of bedrock. A steadier op
 > thats it! thats the look
 
 Rebuilt each checkpoint from overlapping boulders of different shapes and sizes. Buried base rocks, leaning side boulders, and larger rocks bridging the opening give the five formations their structure. Loose rubble spreads out around the feet. The visible base rocks and rubble also supply collision shapes for the cars and the AI obstacle planner. The checkpoint positions and lap rules carry through to this approved look.
+
+## 13 · Tighter handling and more grip
+
+> handling is terrible, the cars needs to turn better - have better grip basically
+
+Made steering respond sooner and increased how sharply the player buggy can turn, especially at medium speeds. The tires now pull the buggy's direction of travel toward its new heading on the same physics step. Normal cornering has more lateral grip, and braking is stronger so the driver can set up for tighter bends. The handbrake still releases grip for intentional drifts, and collision spins still carry through.
+
+In a fixed-input simulation starting at 36 km/h, holding the same turn for 0.6 seconds changed the buggy's heading by 103° instead of 48°, with the sideways slip angle falling from 13° to 7°. The check also covered reverse steering, braking, and straight-line speed.
