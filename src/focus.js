@@ -53,7 +53,10 @@ export function makeFocus(renderer, camera) {
     depthTest: false,
     depthWrite: false
   });
-  screen.add(new T.Mesh(new T.PlaneGeometry(2, 2), shader));
+  const fullscreen = new T.Mesh(new T.PlaneGeometry(2, 2), shader);
+  // The vertex shader draws in clip space, independent of the chase camera.
+  fullscreen.frustumCulled = false;
+  screen.add(fullscreen);
   const size = new T.Vector2();
   return {
     resize() {

@@ -24,3 +24,9 @@ The prompt included a two-view illustration of a stone-wheeled racer with a timb
 ### Verification
 
 The production build passed. Chrome rendered the opening scene on desktop and a phone-sized viewport. The browser check exercised the tilt-shift toggle, acceleration, steering and drift inputs, reset, and touch acceleration.
+
+## 02 · Blackout while driving
+
+> first bug, game turns black after driving for just a few seconds. ui is intact, but game graphics goes away/pure black. reset fixes it
+
+The tilt-shift pass draws a full-screen quad in clip space. Three.js was still checking whether the quad was visible to the moving chase camera as though it were a world object. Driving away could cull the quad and leave a black frame. Reset moved the chase camera back into range. Disabled frustum culling for the full-screen quad so the pass stays visible anywhere in the field.
