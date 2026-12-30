@@ -21,15 +21,18 @@
         <button id="focus" class="button" type="button" aria-pressed="true" title="Toggle depth of field (F)">
           <span class="lens-icon" aria-hidden="true"></span><span id="focus-text">Tilt-shift on</span>
         </button>
+        <button id="race-log" class="button" type="button">Download race log</button>
+        <p id="race-status" class="series-status" role="status">Race 1 of 4 · 5 laps</p>
         <table class="standings" aria-label="Checkpoint and lap progress">
           <thead><tr><th scope="col">CAR</th><th scope="col">NEXT</th><th scope="col">LAPS</th></tr></thead>
           <tbody>
             <tr data-racer="23"><th scope="row">23 · You</th><td>1</td><td>0</td></tr>
             <tr data-racer="18"><th scope="row">18 · Standard</th><td>1</td><td>0</td></tr>
-            <tr data-racer="07"><th scope="row">07 · Speedster</th><td>1</td><td>0</td></tr>
-            <tr data-racer="42"><th scope="row">42 · Heavy</th><td>1</td><td>0</td></tr>
+            <tr data-racer="99"><th scope="row">99 · Speedster</th><td>1</td><td>0</td></tr>
+            <tr data-racer="88"><th scope="row">88 · Heavy</th><td>1</td><td>0</td></tr>
           </tbody>
         </table>
+        <ol id="race-results" aria-label="Race winners"></ol>
       </div>
     </header>
     <footer class="dashboard">

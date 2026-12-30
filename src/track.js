@@ -1,6 +1,6 @@
 import * as T from 'three';
 
-const halfWidth = 3.05;
+export const halfWidth = 3.05;
 const fenceOffset = halfWidth + 5;
 const loopScale = 1.8;
 const loop = new T.CatmullRomCurve3([

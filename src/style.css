@@ -70,8 +70,20 @@ h1 span { color: #ffaf52; }
 .standings thead { color: #ffe2af; font-size: 9px; letter-spacing: .08em; }
 .standings tbody th { color: #ffaf52; text-align: left; }
 .standings [data-racer="18"] th { color: #ddc28a; }
-.standings [data-racer="07"] th { color: #8fd3c4; }
-.standings [data-racer="42"] th { color: #c4a0d4; }
+.standings [data-racer="99"] th { color: #ff9a54; }
+.standings [data-racer="88"] th { color: #b7c8ce; }
+.series-status, #race-results {
+  margin: 0;
+  padding: 6px 9px;
+  border: 1px solid #fff3da48;
+  border-radius: 6px;
+  background: #282118cf;
+  font-size: 10px;
+  font-weight: 750;
+}
+#race-results { padding-inline-start: 23px; font-variant-numeric: tabular-nums; }
+#race-results:empty { display: none; }
+#race-results li + li { margin-top: 3px; }
 button:focus-visible { outline: 2px solid #ffaf52; outline-offset: 3px; }
 .lens-icon { width: 13px; height: 13px; border: 1px solid currentColor; border-radius: 50%; display: grid; place-items: center; }
 .lens-icon::after { content: ''; width: 5px; height: 5px; border-radius: 50%; background: #ffaf52; }

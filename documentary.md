@@ -170,3 +170,36 @@ Larger rocks absorb the inward speed of a hit. The remaining sideways motion and
 > is it just me or do the cars.. jolt a bit? they seem to skip a few pixles to the side sometimes..
 
 Two visible snaps came from direct AI heading changes when a rival changed its planned line, and from collision corrections that moved overlapping hitboxes apart in one step. The AI now turns toward its new heading over several steps. The camera and car rendering interpolate between physics steps, and the visible car eases over the small distance of a collision correction while its hitbox separates immediately. Actual impact forces, rock stops, and wheel contact positions still come from the physics simulation.
+
+## 18 · Distinct racers, smarter lines, and a four-race test
+
+> lets work on the two other vehicle models.. the speedster is a bit longer and the heavy is.. bulkier.. references:
+
+> AI needs to consider shortcuts over sand when it's beneficial for them.. I noticed they simply avoid sand as if it was lethal for them
+
+> the tracks left by the cars shows clearly that AI cars always drives the exact same paths.. or very very hard tries to
+
+> start logging game data - dizzy effects happens way too often.. last track the standard AI was stuck at a boulder for quite some time cause everytime it so much as touched it, it was dizzied
+
+> and set a race to 5 laps, restart the race when one of them reaches 5 laps and run 4 complete races.. we should see different winners and we can compare and check how the numbers works for us
+
+The vehicle sheet guided the silhouettes. The Speedster is #99, with a longer, lower chassis, a skull nose, flame paint, and smaller front wheels. The Heavy is #88, with bulkier wheels, armored hubs, a raised intake, a stone ram, and tusks. The Standard keeps its previous model. Wheel effects use the new wheel sizes, and the collision footprints follow the two new bodies.
+
+Rivals now compare the actual length of potential lines, the time lost crossing sand, and the traffic and rocks ahead. They can accept a sandy cut when the shorter path pays off and return to the dirt for checkpoints. The starting lane and preferred line vary between races or laps, and rivals can change line around slower traffic.
+
+Light rock contacts no longer stun a driver. The stun uses the inward impact speed, and the same boulder cannot trigger another stun until the buggy clears it and recovers. The downloadable race log records impacts, stuns, checkpoint passes, lap times, line choices, and periodic car positions. It is saved locally in the browser.
+
+The balance session runs four five-lap races. A winner ends each race, and the next grid starts automatically after a short pause. The starting lanes rotate, the camera remains on the watched AI, and the results stay on screen. The simulation comparison uses the same cars, track, collisions, and checkpoint rules as the live race.
+
+### Four-race comparison
+
+| Race | Winner | Time |
+| --- | --- | ---: |
+| 1 | Standard | 85.30 s |
+| 2 | Speedster | 84.72 s |
+| 3 | Standard | 83.75 s |
+| 4 | Speedster | 82.24 s |
+
+The first calibration run exposed a race with 19 stuns for the Speedster. The final run raised the inward-impact threshold to 5.4 m/s, added recovery grace, and increased the AI's planned clearance around rocks. No car exceeded five stuns in a race after that change. Across the four races, the Standard recorded 9 stuns, the Speedster 12, and the Heavy 17. All three used sand cuts, and the Heavy finished four laps in every race before a rival reached five.
+
+See [balance-results.json](balance-results.json) for the lap times, line changes, sand time, and rock-impact totals for each car.

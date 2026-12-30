@@ -10,11 +10,17 @@ function makeGate(fraction) {
   const center = trackPosition(meter, 0, new T.Vector3());
   const forward = trackPosition(meter + .25, 0, new T.Vector3())
     .sub(trackPosition(meter - .25, 0, new T.Vector3())).normalize();
-  return { center, forward, right: new T.Vector3(-forward.z, 0, forward.x) };
+  return { meter, center, forward, right: new T.Vector3(-forward.z, 0, forward.x) };
 }
 
 const gates = [0, .28, .49, .69, .88].map(makeGate);
 export const gateCount = gates.length;
+
+export function distanceToCheckpoint(distance) {
+  let closest = trackLength;
+  for (const { meter } of gates) closest = Math.min(closest, T.MathUtils.euclideanModulo(meter - distance, trackLength));
+  return closest;
+}
 
 export function makeLapTracker(position) {
   return { previous: position.clone(), nextGate: 0, started: false, laps: 0 };
