@@ -47,7 +47,6 @@ function start() {
   const cameraOffset = new T.Vector3(8, 29, 17);
   const sunOffset = new T.Vector3(-6, 13, -5);
   const aim = new T.Vector3();
-  const viewPoint = new T.Vector3();
   const velocity = buggy.velocity;
   const forward = new T.Vector3();
   const right = new T.Vector3();
@@ -269,11 +268,7 @@ function start() {
       meter.style.transform = 'scaleX(' + Math.min(1, speed / (maxSpeed * 3.6)) + ')';
       shownSpeed = speed;
     }
-    viewPoint.copy(buggy.root.position);
-    viewPoint.y = 1.20 * buggyScale;
-    camera.updateMatrixWorld();
-    const focalDistance = -camera.worldToLocal(viewPoint).z;
-    focus.draw(scene, blur, focalDistance);
+    focus.draw(scene, blur);
   }
 
   reset();

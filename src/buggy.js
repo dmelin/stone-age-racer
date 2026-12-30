@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const material = (color, options = {}) => new T.MeshStandardMaterial({ color, roughness: .88, ...options });
 const wood = material(0x754322);
@@ -28,6 +29,24 @@ function part(parent, geometry, paint, x = 0, y = 0, z = 0) {
   mesh.receiveShadow = true;
   parent.add(mesh);
   return mesh;
+}
+
+function batchParts(group) {
+  group.updateWorldMatrix(true, true);
+  const inverse = group.matrixWorld.clone().invert();
+  const batches = new Map();
+  group.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    const source = mesh.geometry;
+    const geometry = source.index ? source.toNonIndexed() : source.clone();
+    geometry.applyMatrix4(new T.Matrix4().multiplyMatrices(inverse, mesh.matrixWorld));
+    if (!batches.has(mesh.material)) batches.set(mesh.material, []);
+    batches.get(mesh.material).push(geometry);
+  });
+  group.clear();
+  for (const [paint, geometries] of batches) {
+    part(group, geometries.length === 1 ? geometries[0] : mergeGeometries(geometries), paint);
+  }
 }
 
 function rod(parent, a, b, radius, paint, taper = 1, sides = 8) {
@@ -270,5 +289,7 @@ export function makeBuggy(number = '23', colors = ['#db9139', '#f4b65a', '#ac612
   }
 
   canopy(body, colors);
+  batchParts(body);
+  for (const { spin } of wheels) batchParts(spin);
   return { root, body, wheels };
 }

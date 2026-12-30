@@ -56,3 +56,11 @@ Extended the lap from about 86 m to 156 m while keeping the dirt surface 6.1 m w
 Added two AI rivals with different canopy colors, numbers, and cruising speeds. They follow separate lines around the existing loop and slow into bends. All three cars lose 5% of their driving speed per wheel beyond the dirt shoulder, up to 20%. The penalty is calculated from wheel positions each step, so it clears as the wheels return to the dirt.
 
 Added contact between cars and a spring response at each wheel. A bump pushes the cars apart and knocks the AI off its line briefly. A rock under one wheel lifts that wheel and pitches or rolls the body according to the corner hit. The larger scattered rocks affect the suspension while fine pebbles remain surface detail.
+
+## 06 · Cheaper miniature focus
+
+> notice heave fps drops, probably the DOF constantly recalculating? could we instead use a filter to fake it as the camera is at a fixed position and angle from the player vehicle?
+
+Replaced the depth-based blur with a screen-space filter. It keeps a horizontal band around the chase camera framing sharp and softens the top and bottom of the view. The pass reads color only, with up to five samples per pixel and no multisampled render target. Focus still toggles with F.
+
+Batched the fixed car parts by material to reduce draw calls with three cars on screen. The chassis and each wheel still move independently. In a short 1440 × 900 software-rendered Chrome check, tilt-shift performance went from 2.0 to 4.8 FPS. The figures describe the software test environment.
