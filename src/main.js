@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { randomFrom } from './buggy.js';
-import { bumpCars, driveRival, groundSpeedFactor, makeDriver, resetDriver, resetRival, rideOverRocks } from './driving.js';
+import { bumpCars, driveRival, groundSpeedFactor, hitLargeRocks, makeDriver, resetDriver, resetRival, rideOverRocks } from './driving.js';
 import { makeGround } from './ground.js';
 import { containBuggy, makeTrack, startingYaw } from './track.js';
 import { makeFocus } from './focus.js';
@@ -210,14 +210,17 @@ function start() {
     }
     longitudinal *= Math.exp(-(drifting ? .85 : input ? .28 : 1.05) * dt);
     longitudinal = T.MathUtils.clamp(longitudinal, -5.3, maxSpeed);
-    velocity.copy(forward).multiplyScalar(longitudinal).addScaledVector(right, lateral * Math.exp(-(drifting ? 1.45 : 7.0) * dt));
+    const sideGrip = drifting || Math.abs(buggy.yawRate) > 1.4 ? 1.45 : 7.0;
+    velocity.copy(forward).multiplyScalar(longitudinal).addScaledVector(right, lateral * Math.exp(-sideGrip * dt));
     const rate = T.MathUtils.smoothstep(Math.abs(longitudinal), 0, 3.1);
-    yaw += steer * rate * Math.sign(longitudinal) * (drifting ? 2.10 : 1.63) * dt;
+    yaw += (steer * rate * Math.sign(longitudinal) * (drifting ? 2.10 : 1.63) + buggy.yawRate) * dt;
+    buggy.yawRate *= Math.exp(-2.2 * dt);
 
     const position = buggy.root.position;
     buggy.root.rotation.y = yaw;
     speedFactor = groundSpeedFactor(buggy);
     position.addScaledVector(velocity, dt * speedFactor);
+    hitLargeRocks(buggy, rocks);
     for (const rival of rivals) {
       driveRival(rival, rocks, dt);
       bumpCars(buggy, rival);

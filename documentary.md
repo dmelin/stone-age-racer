@@ -64,3 +64,13 @@ Added contact between cars and a spring response at each wheel. A bump pushes th
 Replaced the depth-based blur with a screen-space filter. It keeps a horizontal band around the chase camera framing sharp and softens the top and bottom of the view. The pass reads color only, with up to five samples per pixel and no multisampled render target. Focus still toggles with F.
 
 Batched the fixed car parts by material to reduce draw calls with three cars on screen. The chassis and each wheel still move independently. In a short 1440 × 900 software-rendered Chrome check, tilt-shift performance went from 2.0 to 4.8 FPS. The figures describe the software test environment.
+
+## 07 · Heavier contact and rock impacts
+
+> collision physics needs to be more. driving into other vehicles needs to push them in a natural but slightly exaggerated way - example: collide into the right back of a vehicle should push that vehicle into a spin based on the pushing force
+>
+> running over rocks should also cause more jump/bounce, or if its big enough, a collision where the car either stops or jolts away
+
+Car contact now applies an impulse at the point of impact. A harder hit transfers more momentum, and an off-center hit also rotates the car around its center. AI rivals carry that rotation and sideways motion before recovering their driving line.
+
+Smaller rocks kick the wheel that hit them and launch the chassis, which falls back under gravity. Larger rocks stop or deflect a buggy depending on the angle. Tested mirrored rear-corner hits, centered contact, wheel-specific bounce, head-on and glancing rock hits, and AI laps on the populated course.
