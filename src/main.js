@@ -23,6 +23,15 @@ const playerEnabled = !new URLSearchParams(location.search).has('balance');
 const physicsStep = 1 / 120;
 const parkingGrace = 8.5;
 const status = document.querySelector('#status');
+const vehicleNames = { standard: 'Standard', speedster: 'Speedster', heavy: 'Heavy' };
+const roster = [
+  ['18', 'standard', ['#826744', '#ddc28a', '#796449']],
+  ['99', 'speedster'],
+  ['88', 'heavy'],
+  ['27', 'standard', ['#56584e', '#e3b354', '#4f7058']],
+  ['54', 'speedster'],
+  ['63', 'heavy']
+];
 
 function start(renderer) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
@@ -58,34 +67,28 @@ function start(renderer) {
   const dinosaur = makeDinosaur(scene, habitat, foliage.forage);
   rocks.push(...dinosaur.colliders);
   const vines = makeArchVines(scene, archSurfaces, leafDebris);
-  const heavy = makeDriver(scene, '88', buggyScale, undefined, vehicleTypes.heavy);
-  const buggy = playerEnabled ? heavy : null;
-  const drivers = [
-    makeDriver(scene, '18', buggyScale, ['#826744', '#ddc28a', '#796449']),
-    makeDriver(scene, '99', buggyScale, undefined, vehicleTypes.speedster),
-    heavy
-  ];
-  const rivals = drivers.filter(driver => driver !== buggy);
+  const garage = roster.slice(0, playerEnabled ? roster.length : 3).map(([number, model, colors]) => {
+    const driver = makeDriver(scene, number, buggyScale, colors, vehicleTypes[model]);
+    driver.model = model;
+    driver.root.visible = false;
+    return driver;
+  });
+  let buggy = null;
+  const drivers = [];
+  let rivals = [], entries = [];
   const parking = makeParking(rocks, drivers);
   const raceLog = makeRaceLog();
-  for (const driver of drivers) driver.report = (event, data) => raceLog.write(event, { car: driver.number, ...data });
-  const presentation = makeRacePresentation(drivers);
-  document.querySelector('main').classList.toggle('spectating', !buggy);
-  if (buggy) document.querySelector('[data-racer="88"] th').textContent = '88 · Heavy (you)';
-  const raceRows = document.querySelectorAll('.standings tbody tr');
-  const spray = makeWheelSpray(scene, drivers);
-  const updateDizzyMarkers = makeDizzyMarkers(scene, drivers);
-  const entries = drivers.map((driver, i) => ({
-    driver, cells: raceRows[i].cells, progress: null
-  }));
+  for (const driver of garage) driver.report = (event, data) => raceLog.write(event, { car: driver.number, ...data });
+  const presentation = makeRacePresentation(garage);
+  const main = document.querySelector('main');
+  main.classList.toggle('spectating', !playerEnabled);
+  const standings = document.querySelector('.standings tbody');
+  const spray = makeWheelSpray(scene, garage);
+  const updateDizzyMarkers = makeDizzyMarkers(scene, garage);
   const camera = new T.PerspectiveCamera(38, 1, .2, 100);
   const focus = makeFocus(renderer, camera);
   const follow = new T.Vector3();
   const cameraOffset = new T.Vector3(8, 29, 17);
-  const dinoOffset = new T.Vector3();
-  const viewOffset = cameraOffset.clone();
-  let dinoViewTime = 0;
-  let dinoCameraBlend = 0;
   const sunOffset = new T.Vector3(-6, 13, -5);
   const aim = new T.Vector3();
 
@@ -94,11 +97,37 @@ function start(renderer) {
   const controlKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'KeyR', 'KeyF']);
   const held = (...codes) => codes.some(code => keyboard.has(code) || [...pointers.values()].includes(code));
   const focusButton = document.querySelector('#focus');
-  const startButton = document.querySelector('#start-race');
+  const setup = document.querySelector('#race-setup');
+  const vehicleChoices = document.querySelector('#vehicle-choices');
+  const racePanel = document.querySelector('#race-panel');
+  const resumeButton = document.querySelector('#resume-race');
+  for (const [model, name] of Object.entries(vehicleNames)) {
+    const { mass, handling, speed } = vehicleTypes[model];
+    const label = document.createElement('label');
+    label.className = 'vehicle-choice';
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'vehicle';
+    radio.value = model;
+    radio.defaultChecked = model === 'heavy';
+    const card = document.createElement('span');
+    const title = document.createElement('strong');
+    title.textContent = name;
+    const stats = document.createElement('small');
+    stats.textContent = 'Mass ' + mass + ' · Handling ' + handling + ' · Speed ' + speed;
+    card.append(title, stats);
+    label.append(radio, card);
+    vehicleChoices.append(label);
+  }
   const spectateButton = document.querySelector('#spectate');
   const raceStatus = document.querySelector('#race-status');
   const raceResults = document.querySelector('#race-results');
-  spectateButton.hidden = Boolean(buggy);
+  const resetButton = document.querySelector('#reset');
+  if (!playerEnabled) {
+    resetButton.title = 'Restart series (R)';
+    document.querySelector('#reset-label').textContent = 'Reset';
+  }
+  spectateButton.hidden = playerEnabled;
   const focusText = document.querySelector('#focus-text');
   const speedText = document.querySelector('#speed');
   const meter = document.querySelector('#meter-fill');
@@ -116,17 +145,52 @@ function start(renderer) {
   let intermission = 0;
   let parkingTime = 0;
 
+  function setGrid(model, opponentCount) {
+    const primary = garage.slice(0, 3);
+    buggy = playerEnabled ? primary.find(driver => driver.model === model) : null;
+    rivals = [...primary.filter(driver => driver !== buggy), ...garage.slice(3)].slice(0, opponentCount);
+    drivers.splice(0, drivers.length, ...(buggy ? [buggy, ...rivals] : rivals));
+    watchedIndex = 0;
+    for (const driver of garage) driver.root.visible = drivers.includes(driver);
+    standings.replaceChildren();
+    entries = drivers.map(driver => {
+      const row = standings.insertRow();
+      row.dataset.racer = driver.number;
+      row.dataset.model = driver.model;
+      const name = document.createElement('th');
+      name.scope = 'row';
+      name.textContent = driver.number + ' · ' + vehicleNames[driver.model] + (driver === buggy ? ' (you)' : '');
+      row.append(name);
+      row.insertCell();
+      row.insertCell();
+      return { driver, cells: row.cells, progress: null };
+    });
+  }
+
+  function showSetup() {
+    ready = true;
+    paused = false;
+    keyboard.clear();
+    pointers.clear();
+    drivers.length = 0;
+    entries = [];
+    for (const driver of garage) driver.root.visible = false;
+    spray.reset();
+    setup.hidden = false;
+    racePanel.hidden = true;
+    main.classList.add('in-setup');
+    follow.copy(dinosaur.position);
+  }
+
   function resetRace() {
     winner = null;
     parkingTime = 0;
-    ready = Boolean(buggy);
     paused = false;
-    startButton.textContent = 'Start race';
     finishers.length = 0;
-    startButton.hidden = !ready;
+    resumeButton.hidden = true;
     stageRivals(drivers, raceNumber, buggy);
     raceLog.startRace(raceNumber, drivers);
-    raceStatus.textContent = ready ? 'Ready · ' + lapsPerRace + ' laps'
+    raceStatus.textContent = buggy ? 'Race underway · ' + lapsPerRace + ' laps'
       : 'Race ' + raceNumber + ' of ' + racesPerSeries + ' · ' + lapsPerRace + ' laps';
     if (buggy) {
       resetDriver(buggy);
@@ -146,10 +210,7 @@ function start(renderer) {
     parking.reset();
     foliage.reset();
     dinosaur.reset();
-    dinoViewTime = 0;
-    dinoCameraBlend = Number(ready && dinosaur.visible);
-    follow.copy(dinoCameraBlend ? dinosaur.position : watched().root.position);
-    viewOffset.copy(dinoCameraBlend ? dinoOffset.set(-8.8, 5.2, -7.0) : cameraOffset);
+    follow.copy(watched().root.position);
     vines.reset();
     leafDebris.reset();
   }
@@ -192,15 +253,19 @@ function start(renderer) {
     raceLog.flush();
   }
 
-  function startPlayerRace() {
-    if (paused) {
-      setPaused(false);
-      return;
-    }
-    if (!ready) return;
+  function startPlayerRace(event) {
+    event.preventDefault();
+    const settings = new FormData(setup);
+    const model = settings.get('vehicle');
+    const opponents = Number(settings.get('opponents'));
+    if (!ready || !Object.hasOwn(vehicleTypes, model) || !Number.isInteger(opponents)
+      || opponents < 1 || opponents > 5) return;
+    setGrid(model, opponents);
     ready = false;
-    startButton.hidden = true;
-    raceStatus.textContent = 'Race underway · ' + lapsPerRace + ' laps';
+    setup.hidden = true;
+    racePanel.hidden = false;
+    main.classList.remove('in-setup');
+    restartSeries();
     raceLog.write('green-flag');
   }
 
@@ -208,8 +273,7 @@ function start(renderer) {
     paused = value;
     keyboard.clear();
     pointers.clear();
-    startButton.hidden = !paused;
-    startButton.textContent = paused ? 'Resume race' : 'Start race';
+    resumeButton.hidden = !paused;
     raceStatus.textContent = paused ? 'Paused' : winner ? 'Finished · Place ' + finishers.length
       : 'Race underway · ' + lapsPerRace + ' laps';
   }
@@ -228,8 +292,8 @@ function start(renderer) {
   }
 
   window.addEventListener('keydown', event => {
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
-    if (buggy && event.code === 'Escape' && !ready) {
+    if (ready || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (buggy && event.code === 'Escape') {
       event.preventDefault();
       if (!event.repeat) setPaused(!paused);
       return;
@@ -241,10 +305,10 @@ function start(renderer) {
     if (!controlKeys.has(event.code) || (!buggy && event.code !== 'KeyR' && event.code !== 'KeyF')) return;
     if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return;
     event.preventDefault();
+    if (paused && (event.code === 'KeyW' || event.code === 'ArrowUp')) setPaused(false);
     keyboard.add(event.code);
-    if (event.code === 'KeyW' || event.code === 'ArrowUp') startPlayerRace();
     if (event.repeat) return;
-    if (event.code === 'KeyR') restartSeries();
+    if (event.code === 'KeyR') (playerEnabled ? showSetup : restartSeries)();
     if (event.code === 'KeyF') toggleFocus();
   });
   window.addEventListener('keyup', event => keyboard.delete(event.code));
@@ -255,9 +319,9 @@ function start(renderer) {
   for (const button of document.querySelectorAll('[data-drive]')) {
     button.addEventListener('pointerdown', event => {
       event.preventDefault();
+      if (paused && button.dataset.drive === 'KeyW') setPaused(false);
       button.setPointerCapture(event.pointerId);
       pointers.set(event.pointerId, button.dataset.drive);
-      if (button.dataset.drive === 'KeyW') startPlayerRace();
     });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
       button.addEventListener(type, event => pointers.delete(event.pointerId));
@@ -268,10 +332,11 @@ function start(renderer) {
     if (event.detail) focusButton.blur();
   });
   spectateButton.addEventListener('click', watchNext);
-  startButton.addEventListener('click', startPlayerRace);
+  setup.addEventListener('submit', startPlayerRace);
+  resumeButton.addEventListener('click', () => setPaused(false));
   document.querySelector('#race-log').addEventListener('click', () => raceLog.download());
-  document.querySelector('#reset').addEventListener('click', event => {
-    restartSeries();
+  resetButton.addEventListener('click', event => {
+    (playerEnabled ? showSetup : restartSeries)();
     if (event.detail) event.currentTarget.blur();
   });
 
@@ -395,26 +460,21 @@ function start(renderer) {
     const cameraSpeedFactor = buggy ? speedFactor : 1;
     const watchDino = (ready || paused) && dinosaur.visible;
     const blend = 1 - Math.exp(-4.3 * dt);
-    dinoCameraBlend += (Number(watchDino) - dinoCameraBlend) * blend;
-    if (watchDino) {
-      dinoViewTime += dt;
-      const orbit = -.90 + Math.sin(dinoViewTime * .14) * .46;
-      dinoOffset.set(Math.sin(orbit) * 11.25, 5.2, -Math.cos(orbit) * 11.25);
+    if (watchDino || !cameraTarget) {
       aim.copy(dinosaur.position);
     } else {
       aim.copy(cameraTarget.root.position).addScaledVector(cameraTarget.velocity, .17 * cameraSpeedFactor);
     }
     follow.lerp(aim, blend);
-    viewOffset.lerp(watchDino ? dinoOffset : cameraOffset, blend);
-    camera.position.copy(follow).add(viewOffset);
+    camera.position.copy(follow).add(cameraOffset);
     aim.copy(follow);
-    aim.y = T.MathUtils.lerp(1.85, 1.64, dinoCameraBlend);
+    aim.y = 1.85;
     camera.lookAt(aim);
     sun.target.position.copy(follow);
     sun.position.copy(follow).add(sunOffset);
 
-    const speed = Math.round(cameraTarget.velocity.length() * cameraSpeedFactor * 3.6);
-    if (speed !== shownSpeed) {
+    const speed = cameraTarget ? Math.round(cameraTarget.velocity.length() * cameraSpeedFactor * 3.6) : 0;
+    if (cameraTarget && speed !== shownSpeed) {
       speedText.textContent = String(speed).padStart(2, '0');
       meter.style.transform = 'scaleX(' + Math.min(1, speed / (cameraTarget.topSpeed * 3.6)) + ')';
       shownSpeed = speed;
@@ -427,13 +487,18 @@ function start(renderer) {
     }
     try {
       dinosaur.render();
-      focus.draw(scene, blur && dinoCameraBlend < .45);
+      focus.draw(scene, blur);
     } finally {
       presentation.restore();
     }
   }
 
-  restartSeries();
+  if (playerEnabled) showSetup();
+  else {
+    setGrid(null, 3);
+    racePanel.hidden = false;
+    restartSeries();
+  }
   resize();
   frame(previous);
   status.hidden = true;

@@ -9,10 +9,10 @@ const grids = [
 ];
 
 export function stageRivals(rivals, raceNumber, player = null) {
-  const lanes = grids[raceNumber - 1];
+  const lanes = player ? grids[1] : grids[raceNumber - 1];
   rivals.forEach((driver, i) => {
-    driver.lane = lanes[i];
-    driver.start = -2;
+    driver.lane = lanes[i % lanes.length];
+    driver.start = (player ? -5.2 : -2) - Math.floor(i / lanes.length) * 3.2;
     driver.routeSeed = (raceNumber - 1) * 1.83 + i * .30;
     driver.autopilot = driver !== player;
   });

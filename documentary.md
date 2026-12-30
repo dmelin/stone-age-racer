@@ -359,3 +359,11 @@ Walk, turns, grazing, and the pause camera were reviewed in the live game. The a
 The legs, torso, neck, upper skull and tail are now generated as one connected surface. The jaw, eye details, claws, ridges and collar are included in the same indexed skinned mesh and use the same 41-bone skeleton. The neck and tail deform through weighted bones, which carry the motion across their joins with the torso. The eyes, lids and lower jaw retain independent movement through bones in that skeleton.
 
 Verified that the game model contains exactly one render mesh, that the main skin forms one connected component, and that vertex weights are normalized. Rechecked walking, turns and the grazing pose using the unified rig.
+
+## 32 · Race setup and shared camera
+
+> same camera distance when following the dino and angle as for the cars.. lets build the start screen.. player can pick vehicle and number of opponents.. up to 5 opponents, total of 6 vehicles.. minium 2 (one opponent)
+
+The ready and pause views track the grazer using the same fixed offset, angle, and tilt-shift as the racing camera. The start screen lists the Standard, Speedster, and Heavy with their current mass, handling, and speed ratings. It opens with Heavy and two opponents selected. The opponent selector supports one to five rivals, and the standings show only the resulting field. Larger fields reuse the existing vehicle types with distinct race numbers and a second starting row.
+
+The player starts in the middle of the front row, with the grid set back from the finish arch for visibility. Space on the grid was verified for every field size, and the two- and six-car races were started in the browser with different player vehicles.

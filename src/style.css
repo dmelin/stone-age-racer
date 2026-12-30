@@ -56,6 +56,49 @@ h1 span { color: #ffaf52; }
 .button:hover, .touch button:active { background: #533721; }
 .button[hidden], .spectating .hints, .spectating .touch { display: none; }
 .race-panel { display: grid; justify-items: end; gap: 8px; }
+.race-panel[hidden], .race-setup[hidden], .in-setup .dashboard, .in-setup .touch { display: none; }
+.race-setup {
+  display: grid;
+  gap: 15px;
+  width: min(335px, 42vw);
+  max-height: 89dvh;
+  overflow: auto;
+  padding: clamp(13px, 2vw, 23px);
+  background: #261b12eb;
+  border: 1px solid #e8bd8154;
+  border-radius: 12px;
+  box-shadow: 0 15px 48px #2b1d1960;
+  pointer-events: auto;
+}
+.race-setup fieldset { display: grid; gap: 8px; min-width: 0; border: 0; margin: 0; padding: 0; }
+.race-setup legend { padding: 0; margin-bottom: 11px; font-size: 15px; font-weight: 850; }
+.vehicle-choices { display: grid; gap: 7px; }
+.vehicle-choice { position: relative; cursor: pointer; }
+.vehicle-choice input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.vehicle-choice > span {
+  display: grid;
+  gap: 3px;
+  padding: 8px 11px;
+  border: 1px solid #e2b98441;
+  border-radius: 7px;
+  background: #fff0cf0a;
+}
+.vehicle-choice strong { font-size: 14px; }
+.vehicle-choice small { color: #e6d3b6; font-size: 11px; }
+.vehicle-choice:hover > span { background: #ffba641b; }
+.vehicle-choice input:checked + span { border-color: #ffb668; background: #8c4e294d; }
+.vehicle-choice input:focus-visible + span { outline: 2px solid #ffd28b; outline-offset: 2px; }
+.opponent-picker { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 800; }
+.opponent-picker select {
+  padding: 6px 8px;
+  border: 1px solid #e8bd8170;
+  border-radius: 5px;
+  background: #38281b;
+  color: inherit;
+  font: inherit;
+}
+.race-setup .start-button { justify-content: center; background: #ecaa62; color: #25170d; font-size: 14px; }
+.race-setup .start-button:hover { background: #ffc480; }
 .standings {
   border: 1px solid #fff3da48;
   border-radius: 6px;
@@ -69,9 +112,9 @@ h1 span { color: #ffaf52; }
 .standings th, .standings td { padding: 2px 6px; }
 .standings thead { color: #ffe2af; font-size: 9px; letter-spacing: .08em; }
 .standings tbody th { color: #ffaf52; text-align: left; }
-.standings [data-racer="18"] th { color: #ddc28a; }
-.standings [data-racer="99"] th { color: #ff9a54; }
-.standings [data-racer="88"] th { color: #b7c8ce; }
+.standings [data-model="standard"] th { color: #ddc28a; }
+.standings [data-model="speedster"] th { color: #ff9a54; }
+.standings [data-model="heavy"] th { color: #b7c8ce; }
 .series-status, #race-results {
   margin: 0;
   padding: 6px 9px;

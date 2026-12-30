@@ -28,7 +28,7 @@ export function makeDizzyMarkers(scene, drivers) {
 
   return function updateDizzyMarkers(time) {
     for (const { driver, group } of markers) {
-      group.visible = driver.dizzy > 0;
+      group.visible = driver.root.visible && driver.dizzy > 0;
       if (!group.visible) continue;
       group.position.copy(driver.root.position);
       group.position.y += 1.53;
