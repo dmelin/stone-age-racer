@@ -16,9 +16,19 @@
         <p class="eyebrow"><span class="live-dot"></span> SHAKEDOWN / DIRT LOOP</p>
         <h1>STONE AGE<br>RACER<span>.</span></h1>
       </div>
-      <button id="focus" class="button" type="button" aria-pressed="true" title="Toggle depth of field (F)">
-        <span class="lens-icon" aria-hidden="true"></span><span id="focus-text">Tilt-shift on</span>
-      </button>
+      <div class="race-panel">
+        <button id="focus" class="button" type="button" aria-pressed="true" title="Toggle depth of field (F)">
+          <span class="lens-icon" aria-hidden="true"></span><span id="focus-text">Tilt-shift on</span>
+        </button>
+        <table class="standings" aria-label="Checkpoint and lap progress">
+          <thead><tr><th scope="col">CAR</th><th scope="col">NEXT</th><th scope="col">LAPS</th></tr></thead>
+          <tbody>
+            <tr data-racer="23"><th scope="row" aria-label="Car 23, you">23</th><td>1</td><td>0</td></tr>
+            <tr data-racer="07"><th scope="row" aria-label="Car 07">07</th><td>1</td><td>0</td></tr>
+            <tr data-racer="42"><th scope="row" aria-label="Car 42">42</th><td>1</td><td>0</td></tr>
+          </tbody>
+        </table>
+      </div>
     </header>
     <footer class="dashboard">
       <section class="speedometer" aria-label="Speedometer">

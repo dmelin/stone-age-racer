@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { randomFrom } from './buggy.js';
+import { gateCount, makeArches, makeLapTracker, recordCrossing } from './checkpoints.js';
 import { bumpCars, driveRival, groundSpeedFactor, hitLargeRocks, makeDriver, resetDriver, resetRival, rideOverRocks } from './driving.js';
 import { makeGround } from './ground.js';
 import { containBuggy, makeTrack, startingYaw } from './track.js';
@@ -36,11 +37,15 @@ function start() {
 
   const rocks = makeGround(scene);
   makeTrack(scene);
+  rocks.push(...makeArches(scene));
   const buggy = makeDriver(scene, '23', buggyScale);
   const rivals = [
     { ...makeDriver(scene, '07', buggyScale, ['#438a8a', '#8fd3c4', '#386867']), lane: -1.85, start: 1.5, cruise: 11.9 },
     { ...makeDriver(scene, '42', buggyScale, ['#8c6b9f', '#c4a0d4', '#674967']), lane: 1.85, start: 1.8, cruise: 12.6 }
   ];
+  const entries = [buggy, ...rivals].map((driver, i) => ({
+    driver, cells: document.querySelectorAll('.standings tbody tr')[i].cells, progress: null
+  }));
   const camera = new T.PerspectiveCamera(38, 1, .2, 100);
   const focus = makeFocus(renderer, camera);
   const follow = new T.Vector3();
@@ -101,6 +106,7 @@ function start() {
     resetDriver(buggy);
     for (const rival of rivals) resetRival(rival);
     buggy.root.position.set(0, 0, 0);
+    for (const entry of entries) entry.progress = makeLapTracker(entry.driver.root.position);
     yaw = startingYaw;
     steer = 0;
     speedFactor = 1;
@@ -227,6 +233,7 @@ function start() {
     }
     bumpCars(rivals[0], rivals[1]);
     containBuggy(position, velocity, 1.65 * buggyScale);
+    for (const { driver, progress } of entries) recordCrossing(progress, driver.root.position);
     rideOverRocks(buggy, rocks, dt, input * rate * .025, steer * rate * (drifting ? -.073 : -.045));
     for (const wheel of buggy.wheels) {
       if (wheel.front) wheel.steer.rotation.y = steer * .41;
@@ -270,6 +277,12 @@ function start() {
       speedText.textContent = String(speed).padStart(2, '0');
       meter.style.transform = 'scaleX(' + Math.min(1, speed / (maxSpeed * 3.6)) + ')';
       shownSpeed = speed;
+    }
+    for (const { cells, progress } of entries) {
+      const next = progress.nextGate === gateCount ? 'FIN' : String(progress.nextGate + 1);
+      if (cells[1].textContent !== next) cells[1].textContent = next;
+      const laps = String(progress.laps);
+      if (cells[2].textContent !== laps) cells[2].textContent = laps;
     }
     focus.draw(scene, blur);
   }

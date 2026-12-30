@@ -54,6 +54,22 @@ h1 span { color: #ffaf52; }
   cursor: pointer;
 }
 .button:hover, .touch button:active { background: #533721; }
+.race-panel { display: grid; justify-items: end; gap: 8px; }
+.standings {
+  border: 1px solid #fff3da48;
+  border-radius: 6px;
+  border-spacing: 0;
+  padding: 5px 7px;
+  background: #282118cf;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.standings th, .standings td { padding: 2px 6px; }
+.standings thead { color: #ffe2af; font-size: 9px; letter-spacing: .08em; }
+.standings tbody th { color: #ffaf52; }
+.standings [data-racer="07"] th { color: #8fd3c4; }
+.standings [data-racer="42"] th { color: #c4a0d4; }
 button:focus-visible { outline: 2px solid #ffaf52; outline-offset: 3px; }
 .lens-icon { width: 13px; height: 13px; border: 1px solid currentColor; border-radius: 50%; display: grid; place-items: center; }
 .lens-icon::after { content: ''; width: 5px; height: 5px; border-radius: 50%; background: #ffaf52; }

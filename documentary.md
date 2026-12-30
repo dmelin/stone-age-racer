@@ -84,3 +84,13 @@ Smaller rocks kick the wheel that hit them and launch the chassis, which falls b
 Reduced rebound and weighted car contact toward the buggy carrying more speed into the hit. That buggy keeps more forward momentum, while the car it hits can still spin from a rear-quarter contact. Smaller rocks retain the wheel kick with a lower hop. Larger rocks remove the inward impact speed, leaving a glancing hit room to slide away.
 
 AI rivals now scan up to 13 m ahead, compare lines around larger rocks, and slow down if their best route is tight. The simulation checked that a rival moved around a rock placed directly on its normal line without contact and that both rivals still completed laps on the populated course.
+
+## 09 · Five cave arches and valid laps
+
+> add stony arcs along the tracks, say 5 of them for now\.. each driver needs to pass through them in order for a lap to count, so drivers wont cut shortcuts too much
+
+> the acrs, should be more.. like a cross-section from a cave.. a naturally formed arc, not built by human hand
+
+Added five irregular rock arches along the loop. Each is a continuous, asymmetric rock formation with an uneven opening. The checkpoint numbers are painted on the dirt before each arch. The rock footings block cars and are visible to the AI obstacle planner.
+
+A separate tracker for each driver records forward crossings through the five openings. A lap counts after all five have been crossed in order and the driver crosses the start line forward. The HUD shows each car's next checkpoint and completed laps. Reset restarts the counters with the cars.
