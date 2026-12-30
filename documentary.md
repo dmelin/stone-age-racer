@@ -267,3 +267,23 @@ Added a thin log early in the lap with dirt banked on both sides, and a thicker 
 The suspension follows the ramp surface as the wheels climb it. A fast enough crossing launches the buggy when its trailing wheels reach the crest. Gravity brings it back down, with reduced steering influence and reduced traction in the air. Tire marks and wheel spray pause while airborne, and each jump is recorded in the race log.
 
 In controlled crossings the thin bump gave about 0.26 s of airtime at 18 km/h and 0.56 s at 50 km/h. The thick jump gave about 0.41 s and 0.89 s at the same speeds. All three AI cars logged jumps during a complete five-lap race.
+
+## 24 · Buried logs and sprung buggies
+
+> no.. those looks wont do.. they look like brown straws and a piece of cardboard leaning on them.. compare the jumps with the dirt track... it should be an uneven log.. and dirt.. piled up against it.. covering it.. it should stick out on the sides..
+
+> "The proving ground needs WebGL 2. Try a browser with hardware acceleration enabled."
+
+> the jump.. happens too late.. I can see the cars drop after the edge and THEN they jump..?
+
+> trigger takeoff? isn't this just a .. gravity physics thing? if has speed, fly.. or does this need to be .. built - because three.js doesnt have it pre-existing?
+
+> ok, also give the.. cars a bit of suspension so they.. move a bit more "organically" in the bends.. breaks, rough starts, when hit from the side and so on.. I realize these are cars made of rocks and logs .. but still.. some bounce feeling from suspension would increase the overall feeling
+
+Rebuilt both jumps as raised sections of the dirt track, using the same continuous texture as the rest of the course. The banks cover the centers of the logs and taper into the road. Irregular bark, split ends, and clods around the shoulders make the buried logs visible.
+
+Replaced the takeoff markers with wheel contact and vertical momentum. Three.js renders the scene. The arcade physics update samples the surface under the wheels, follows the uphill motion while supported, and applies gravity through the jump and landing. Steep exposed log faces scrub speed. At 50 km/h the thin and thick banks now gave about 0.33 s and 0.70 s of airtime, with both takeoffs already rising at the front of the crest.
+
+The chassis now rides on damped springs for pitch, roll, and bounce. Acceleration lifts the nose, braking dips it, cornering shifts the load outward, and side impacts and landings can set the body rocking. Each wheel follows the surface separately.
+
+Separated renderer initialization errors from scene setup errors so the WebGL message describes renderer startup failures. A fresh browser load reached the starting grid with no console errors. The production build and controlled suspension tests passed, and all three AI cars jumped during a complete five-lap race.

@@ -69,7 +69,7 @@ const posts = Array.from({ length: postCount }, (_, i) => {
   return hull[edge].clone().lerp(hull[(edge + 1) % hull.length], t);
 });
 
-export function makeTrack(scene, tireTracks) {
+export function makeTrack(scene, tireTracks, mounds) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
   const ctx = canvas.getContext('2d');
@@ -97,13 +97,25 @@ export function makeTrack(scene, tireTracks) {
   texture.anisotropy = 8;
 
   const positions = [], uv = [], indices = [];
-  samples.forEach(({ point, outward }, i) => {
-    for (const side of [-1, 1]) {
-      positions.push(point.x + outward.x * halfWidth * side, .005, point.z + outward.z * halfWidth * side);
-      uv.push((side + 1) / 2, i / sections * dirtRepeats);
+  const distances = new Set(samples.map((_, i) => i * trackLength / sections));
+  for (const meter of mounds?.meters ?? []) {
+    for (let i = -48; i <= 48; i++) distances.add(meter + i * .075);
+  }
+  const rows = [...distances].sort((a, b) => a - b);
+  const columns = mounds ? 24 : 1;
+  const stride = columns + 1;
+  const point = new T.Vector3();
+  rows.forEach((distance, row) => {
+    for (let column = 0; column <= columns; column++) {
+      const ratio = column / columns;
+      trackPosition(distance, (ratio * 2 - 1) * halfWidth, point);
+      positions.push(point.x, .005 + (mounds?.heightAt(point.x, point.z) ?? 0), point.z);
+      uv.push(ratio, distance / trackLength * dirtRepeats);
+      if (row + 1 < rows.length && column < columns) {
+        const a = row * stride + column;
+        indices.push(a, a + stride, a + 1, a + 1, a + stride, a + stride + 1);
+      }
     }
-    const a = i * 2;
-    if (i < sections) indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
   });
   const ribbon = new T.BufferGeometry();
   ribbon.setAttribute('position', new T.Float32BufferAttribute(positions, 3));

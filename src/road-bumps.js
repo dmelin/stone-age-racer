@@ -4,174 +4,188 @@ import { halfWidth, trackPosition } from './track.js';
 
 const bumps = [
   {
-    meter: 20, radius: .12, twoWay: true, launchScale: .225, launchLimit: 3.1,
-    approach: [[-1.42, 0], [-1.06, .04], [-.67, .10], [-.31, .17], [-.10, .208]],
-    exit: [[.10, .208], [.31, .17], [.67, .10], [1.06, .04], [1.42, 0]]
+    meter: 20, radius: .12, crest: .27, bank: 1.65, runout: 1.58, name: 'thin'
   },
   {
-    meter: 143, radius: .285, twoWay: false, launchScale: .35, launchLimit: 5.2,
-    approach: [[-2.85, 0], [-2.30, .055], [-1.62, .16], [-.93, .31], [-.40, .46], [-.19, .49]],
-    exit: []
+    meter: 143, radius: .285, crest: .64, bank: 3.05, runout: .68, name: 'thick'
   }
-].map(spec => {
+].map((spec, i) => {
   const center = trackPosition(spec.meter, 0, new T.Vector3());
   const forward = trackPosition(spec.meter + .5, 0, new T.Vector3())
     .sub(trackPosition(spec.meter - .5, 0, new T.Vector3())).normalize();
-  return { ...spec, center, forward, right: new T.Vector3(-forward.z, 0, forward.x), groundHalfWidth: halfWidth + .18 };
+  return { ...spec, center, forward, right: new T.Vector3(-forward.z, 0, forward.x), seed: 1.9 + i * 4.7 };
 });
 
-const rearPoint = new T.Vector3();
+const logReach = halfWidth + .61;
 
-function slopeHeight(profile, distance) {
-  if (profile.length < 2 || distance < profile[0][0] || distance > profile.at(-1)[0]) return 0;
-  for (let i = 1; i < profile.length; i++) {
-    const [end, high] = profile[i];
-    if (distance > end) continue;
-    const [start, low] = profile[i - 1];
-    return T.MathUtils.lerp(low, high, (distance - start) / (end - start));
-  }
-  return 0;
+function bankHeight(bump, distance, across, detail = false) {
+  const drift = bankCrest(bump, across);
+  const local = distance - drift;
+  const spread = local < 0 ? bump.bank : bump.runout;
+  const taper = 1 - T.MathUtils.smoothstep(Math.abs(across), 2.26, halfWidth);
+  const rise = 1 - T.MathUtils.smoothstep(Math.abs(local), .065, spread * (1 + .11 * Math.sin(across * 1.6)));
+  const texture = detail ? .018 * Math.sin(across * 6.7 + distance * 10) * Math.cos(distance * 5.3 - across * 4.6) : 0;
+  return taper * rise * (bump.crest + texture);
 }
 
-function bumpHeight(bump, distance, across) {
-  if (across > bump.groundHalfWidth || Math.abs(distance) > 2.85) return 0;
-  const edge = 1 - T.MathUtils.smoothstep(across, halfWidth - .2, bump.groundHalfWidth);
-  const approach = slopeHeight(bump.approach, distance);
-  const exit = slopeHeight(bump.exit, distance);
-  const log = Math.abs(distance) <= bump.radius
-    ? bump.radius + Math.sqrt(bump.radius ** 2 - distance ** 2) : 0;
-  return Math.max(approach * edge, exit * edge, log);
+function bankCrest(bump, across) {
+  return .10 * Math.sin(across * 1.14 + bump.seed);
 }
 
-export function roadHeightAt(x, z) {
+function logRadius(bump, across) {
+  return bump.radius * (1 + .16 * Math.sin(across * 2.1 + bump.seed) + .065 * Math.cos(across * 6));
+}
+
+function groundHeight(x, z, includeLogs) {
   let height = 0;
   for (const bump of bumps) {
     const dx = x - bump.center.x, dz = z - bump.center.z;
-    if (dx * dx + dz * dz > 22) continue;
+    if (dx * dx + dz * dz > 25) continue;
     const distance = dx * bump.forward.x + dz * bump.forward.z;
-    const across = Math.abs(dx * bump.right.x + dz * bump.right.z);
-    height = Math.max(height, bumpHeight(bump, distance, across));
+    const across = dx * bump.right.x + dz * bump.right.z;
+    if (Math.abs(across) >= logReach || Math.abs(distance) > 3.7) continue;
+    height = Math.max(height, bankHeight(bump, distance, across, !includeLogs));
+    if (!includeLogs) continue;
+    const radius = logRadius(bump, across);
+    const offset = distance - .062 * Math.sin(across * 1.91 + bump.seed);
+    if (Math.abs(offset) < radius) {
+      height = Math.max(height, bump.radius * .82 + Math.sqrt(radius ** 2 - offset ** 2));
+    }
   }
   return height;
 }
 
-export function rampLaunch(driver) {
-  const position = driver.root.position;
-  const previous = driver.lastRampPosition;
-  const hadPrevious = previous !== null;
-  driver.lastRampPosition ??= new T.Vector3();
-  if (!hadPrevious) {
-    driver.lastRampPosition.copy(position);
-    return 0;
-  }
-  let launch = 0;
-  if (!driver.airborne) {
-    for (const bump of bumps) {
-      const px = previous.x - bump.center.x, pz = previous.z - bump.center.z;
-      const cx = position.x - bump.center.x, cz = position.z - bump.center.z;
-      if (cx * cx + cz * cz > 22) continue;
-      const before = px * bump.forward.x + pz * bump.forward.z;
-      const after = cx * bump.forward.x + cz * bump.forward.z;
-      const speed = driver.velocity.dot(bump.forward);
-      const sign = Math.sign(speed);
-      if (Math.abs(speed) < 2.7 || (sign < 0 && !bump.twoWay)) continue;
-      let trailing = 0;
-      for (const wheel of driver.wheels) {
-        wheel.steer.getWorldPosition(rearPoint).sub(position);
-        trailing = Math.max(trailing, -rearPoint.dot(bump.forward) * sign);
-      }
-      const lip = (trailing + .045) * sign;
-      if ((before - lip) * sign > 0 || (after - lip) * sign <= 0) continue;
-      const t = (lip - before) / (after - before);
-      const across = T.MathUtils.lerp(px, cx, t) * bump.right.x + T.MathUtils.lerp(pz, cz, t) * bump.right.z;
-      if (Math.abs(across) > halfWidth) continue;
-      launch = Math.min(bump.launchLimit, Math.abs(speed) * bump.launchScale);
-      driver.report?.('log-jump', {
-        bump: bump.twoWay ? 'thin' : 'thick', speed: +(Math.abs(speed) * 3.6).toFixed(1), lift: +launch.toFixed(2)
-      });
-      break;
+export const roadMounds = { meters: bumps.map(bump => bump.meter), heightAt: (x, z) => groundHeight(x, z, false) };
+export const roadHeightAt = (x, z) => groundHeight(x, z, true);
+
+export function roadBumpAt(x, z) {
+  for (const bump of bumps) {
+    const dx = x - bump.center.x, dz = z - bump.center.z;
+    const distance = dx * bump.forward.x + dz * bump.forward.z;
+    const across = dx * bump.right.x + dz * bump.right.z;
+    if (distance > -bump.bank - 1.0 && distance < bump.runout + 1.0 && Math.abs(across) < logReach) {
+      return bump.name;
     }
   }
-  previous.copy(position);
-  return launch;
+  return null;
 }
 
-function dirtMaterial() {
+function barkTexture() {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 128;
+  canvas.width = 256;
+  canvas.height = 128;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#ad754c';
-  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillStyle = '#937357';
+  ctx.fillRect(0, 0, 256, 128);
   const random = randomFrom(72);
-  for (let i = 0; i < 4200; i++) {
-    ctx.fillStyle = i % 2 ? '#f4c38e6b' : '#613e2c62';
-    ctx.fillRect(random() * 128, random() * 128, .35 + random() * 1.8, .35 + random() * 1.8);
+  for (let i = 0; i < 1450; i++) {
+    const x = random() * 256, y = random() * 128;
+    const length = 2 + random() ** 2 * 37;
+    ctx.fillStyle = i % 3 === 0 ? '#d495604f' : i % 3 === 1 ? '#39281b52' : '#65402a46';
+    ctx.fillRect(x, y, length, .40 + random() * 2.0);
+    if (x + length > 256) ctx.fillRect(x - 256, y, length, .7);
   }
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
   map.wrapS = map.wrapT = T.RepeatWrapping;
-  return new T.MeshStandardMaterial({ map, roughness: 1 });
+  map.anisotropy = 4;
+  return map;
 }
 
-function rampMesh(bump, profile, material) {
+function logMeshes(bump, bark, endgrain) {
+  const logs = [];
+  const rings = 23, slices = 14;
   const positions = [], uv = [], indices = [];
-  const widths = [-1, -.92, -.73, -.37, 0, .37, .73, .92, 1];
-  for (const [distance, height] of profile) {
-    for (const ratio of widths) {
-      const x = ratio * bump.groundHalfWidth;
-      const edge = 1 - T.MathUtils.smoothstep(Math.abs(x), halfWidth - .2, bump.groundHalfWidth);
-      positions.push(x, .008 + height * edge, -distance);
-      uv.push(x * .58, distance * .58);
+  const rims = [];
+  for (let i = 0; i <= rings; i++) {
+    const t = i / rings;
+    const x = T.MathUtils.lerp(-logReach, logReach - .09, t);
+    const radius = logRadius(bump, x);
+    const bend = -.062 * Math.sin(x * 1.91 + bump.seed);
+    const rim = [];
+    for (let j = 0; j <= slices; j++) {
+      const a = Math.PI + (j % slices) * Math.PI * 2 / slices;
+      const rough = 1 + .11 * Math.sin(a * 3 + x * 1.7 + bump.seed) + .065 * Math.cos(a * 5 - x * 3.2);
+      const split = (i === 0 ? -1 : i === rings ? 1 : 0) * radius * (.26 * Math.sin(a * 3 + bump.seed) + .20 * Math.cos(a * 5));
+      const y = bump.radius * .82 + Math.cos(a) * radius * rough;
+      const z = bend - Math.sin(a) * radius * rough;
+      rim.push([x + split, y, z]);
+      positions.push(x + split, y, z);
+      uv.push(t * 3.5, j / slices);
+      if (i < rings && j < slices) {
+        const a = i * (slices + 1) + j, b = a + slices + 1;
+        indices.push(a, b, b + 1, a, b + 1, a + 1);
+      }
     }
-  }
-  for (let row = 0; row < profile.length - 1; row++) {
-    for (let i = 0; i < widths.length - 1; i++) {
-      const a = row * widths.length + i, b = a + widths.length;
-      indices.push(a, a + 1, b, b, a + 1, b + 1);
-    }
+    if (i === 0 || i === rings) rims.push({ x, y: bump.radius * .82, z: bend, points: rim });
   }
   const geometry = new T.BufferGeometry();
   geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const mesh = new T.Mesh(geometry, material);
-  mesh.receiveShadow = true;
-  return mesh;
+  logs.push(new T.Mesh(geometry, bark));
+
+  rims.forEach(({ x, y, z, points }, end) => {
+    const vertices = [], colors = [];
+    const passes = [0, .30, .34, .57, .61, .78, .82, .93, 1];
+    const wood = [0xb78957, 0x8e613b, 0xbd905b, 0x986944, 0xb58a5d, 0x946844, 0xa57951, 0x694b35];
+    const color = new T.Color();
+    const detail = (ratio, point) => [
+      T.MathUtils.lerp(x, point[0], ratio) + (end === 0 ? -.01 : .01),
+      T.MathUtils.lerp(y, point[1], ratio),
+      T.MathUtils.lerp(z, point[2], ratio)
+    ];
+    for (let ring = 0; ring < passes.length - 1; ring++) {
+      for (let i = 0; i < slices; i++) {
+        const a = detail(passes[ring], points[i]), b = detail(passes[ring + 1], points[i]);
+        const c = detail(passes[ring + 1], points[i + 1]), d = detail(passes[ring], points[i + 1]);
+        if (end === 0) vertices.push(...a, ...b, ...c, ...a, ...c, ...d);
+        else vertices.push(...a, ...c, ...b, ...a, ...d, ...c);
+        color.set(wood[ring]).multiplyScalar(.92 + .16 * Math.sin(i * 3.3 + end));
+        for (let j = 0; j < 6; j++) colors.push(color.r, color.g, color.b);
+      }
+    }
+    const cap = new T.BufferGeometry();
+    cap.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
+    cap.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    cap.computeVertexNormals();
+    logs.push(new T.Mesh(cap, endgrain));
+  });
+
+  for (const log of logs) log.castShadow = log.receiveShadow = true;
+  return logs;
 }
 
-export function makeRoadBumps(scene, tireTracks) {
-  const dirt = dirtMaterial();
-  tireTracks?.apply(dirt, false);
-  const bark = new T.MeshStandardMaterial({ roughness: .97, color: 0x68442d });
-  const furrow = new T.MeshStandardMaterial({ roughness: 1, color: 0x462e22 });
-  const endgrain = new T.MeshStandardMaterial({ roughness: .94, color: 0xb08250 });
+export function makeRoadBumps(scene) {
+  const bark = new T.MeshStandardMaterial({ roughness: .97, color: 0xc3ac91, map: barkTexture() });
+  const endgrain = new T.MeshStandardMaterial({ roughness: .93, vertexColors: true });
+  const clod = new T.MeshStandardMaterial({ roughness: 1, flatShading: true });
+  const chip = new T.IcosahedronGeometry(1, 0);
+  const pose = new T.Object3D();
+  const color = new T.Color();
   for (const bump of bumps) {
     const group = new T.Group();
     group.position.copy(bump.center);
     group.rotation.y = Math.atan2(-bump.forward.x, -bump.forward.z);
-    const length = bump.groundHalfWidth * 2;
-    const trunk = new T.Mesh(new T.CylinderGeometry(bump.radius, bump.radius * .96, length, 11),
-      [bark, endgrain, endgrain]);
-    trunk.position.y = bump.radius;
-    trunk.rotation.z = Math.PI / 2;
-    trunk.castShadow = trunk.receiveShadow = true;
-    group.add(trunk, rampMesh(bump, bump.approach, dirt));
-    if (bump.twoWay) group.add(rampMesh(bump, bump.exit, dirt));
-    for (const angle of [-1.05, -.62, -.16, .38, .82]) {
-      const groove = new T.Mesh(new T.CylinderGeometry(.011, .011, length - .09, 5), furrow);
-      groove.rotation.z = Math.PI / 2;
-      groove.position.set(0, bump.radius * (1 + Math.cos(angle)), Math.sin(angle) * bump.radius);
-      group.add(groove);
+    group.add(...logMeshes(bump, bark, endgrain));
+
+    const debris = new T.InstancedMesh(chip, clod, 31);
+    const random = randomFrom(Math.floor(bump.seed * 100));
+    for (let i = 0; i < debris.count; i++) {
+      const sign = i % 2 ? 1 : -1;
+      const across = sign * (1.85 + random() ** .65 * 1.63);
+      const distance = (random() - .56) * (bump.twoWay ? 2.1 : 2.75);
+      const scale = .031 + random() ** 2 * .082;
+      pose.position.set(across, bankHeight(bump, distance, across, true) + scale * .09, -distance);
+      pose.rotation.set(random(), random() * 6.28, random());
+      pose.scale.set(scale * (1 + random() * .65), scale * .48, scale);
+      pose.updateMatrix();
+      debris.setMatrixAt(i, pose.matrix);
+      debris.setColorAt(i, color.set(i % 4 === 0 ? 0x9b947e : 0x94613d).multiplyScalar(.85 + random() * .27));
     }
-    for (const side of [-1, 1]) {
-      for (const band of [.39, .70]) {
-        const ring = new T.Mesh(new T.TorusGeometry(bump.radius * band, .009, 4, 12), furrow);
-        ring.rotation.y = Math.PI / 2;
-        ring.position.set(side * (length / 2 + .003), bump.radius, 0);
-        group.add(ring);
-      }
-    }
+    debris.receiveShadow = true;
+    group.add(debris);
     scene.add(group);
   }
 }

@@ -5,7 +5,7 @@ import { bumpCars, coastDizzy, driveRival, groundSpeedFactor, hitLargeRocks, mak
 import { makeGround } from './ground.js';
 import { makeRaceLog } from './race-log.js';
 import { makeRacePresentation } from './race-presentation.js';
-import { makeRoadBumps } from './road-bumps.js';
+import { makeRoadBumps, roadMounds } from './road-bumps.js';
 import { lapsPerRace, racesPerSeries, restartDelay, stageRivals } from './race-series.js';
 import { containBuggy, makeTrack, startingYaw, trackPosition } from './track.js';
 import { makeFocus } from './focus.js';
@@ -19,8 +19,7 @@ const playerEnabled = !new URLSearchParams(location.search).has('balance');
 const physicsStep = 1 / 120;
 const status = document.querySelector('#status');
 
-function start() {
-  const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+function start(renderer) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
@@ -44,8 +43,8 @@ function start() {
 
   const tireTracks = makeTireTracks(renderer);
   const rocks = makeGround(scene, tireTracks);
-  makeTrack(scene, tireTracks);
-  makeRoadBumps(scene, tireTracks);
+  makeTrack(scene, tireTracks, roadMounds);
+  makeRoadBumps(scene);
   rocks.push(...makeArches(scene));
   const heavy = makeDriver(scene, '88', buggyScale, undefined, vehicleTypes.heavy);
   const buggy = playerEnabled ? heavy : null;
@@ -363,9 +362,18 @@ function start() {
   renderer.setAnimationLoop(frame);
 }
 
+let renderer;
 try {
-  start();
+  renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 } catch (error) {
   console.error(error);
   status.textContent = 'The proving ground needs WebGL 2. Try a browser with hardware acceleration enabled.';
+}
+if (renderer) {
+  try {
+    start(renderer);
+  } catch (error) {
+    console.error(error);
+    status.textContent = 'The race could not load. Reload the page to try again.';
+  }
 }
