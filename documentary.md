@@ -164,3 +164,9 @@ In the final AI-only simulation, rolling lap averages were 15.59 s for the Stand
 Wheel movement now writes into a persistent ground texture. The sand picks up feathered ruts and light edges, while the dirt shows deeper scuffs, especially when tires move sideways. Airborne wheels leave no marks. Tracks build up as the cars race and clear when the race resets.
 
 Larger rocks absorb the inward speed of a hit. The remaining sideways motion and rotation settle into a stop. A yellow swirl spins above a dizzy driver while steering and acceleration are disabled. The duration scales with impact speed and caps at three seconds. AI rivals check for a way around the rock before getting back up to speed. Smaller rocks retain their suspension kick.
+
+## 17 · Smoother car motion
+
+> is it just me or do the cars.. jolt a bit? they seem to skip a few pixles to the side sometimes..
+
+Two visible snaps came from direct AI heading changes when a rival changed its planned line, and from collision corrections that moved overlapping hitboxes apart in one step. The AI now turns toward its new heading over several steps. The camera and car rendering interpolate between physics steps, and the visible car eases over the small distance of a collision correction while its hitbox separates immediately. Actual impact forces, rock stops, and wheel contact positions still come from the physics simulation.

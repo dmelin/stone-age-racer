@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { makeBuggy } from './buggy.js';
+import { angleDelta } from './race-presentation.js';
 import { isOnTrack, trackLength, trackPosition } from './track.js';
 import { vehicleInverseMass, vehicleTopSpeed, vehicleTypes } from './vehicle-types.js';
 
@@ -59,6 +60,7 @@ export function makeDriver(scene, number, scale, colors, type = vehicleTypes.sta
     velocity: new T.Vector3(),
     knock: new T.Vector3(),
     offset: new T.Vector3(),
+    contactOffset: new T.Vector3(),
     steering: 0,
     yawRate: 0,
     yawOffset: 0,
@@ -74,6 +76,7 @@ export function resetDriver(driver) {
   driver.velocity.set(0, 0, 0);
   driver.knock.set(0, 0, 0);
   driver.offset.set(0, 0, 0);
+  driver.contactOffset.set(0, 0, 0);
   driver.steering = 0;
   driver.yawRate = 0;
   driver.yawOffset = 0;
@@ -210,11 +213,16 @@ function chooseRivalLine(rival, rocks) {
   rival.rockPace = 1 - T.MathUtils.clamp(hazard * .9, 0, .68);
 }
 
-function aimRival(rival, point) {
-  const line = T.MathUtils.lerp(rival.line, rival.targetLine, .16);
+function rivalDirection(rival, point, line = rival.line) {
   trackPosition(rival.distance + 1.25, line, ahead);
   direction.subVectors(ahead, point).normalize();
-  rival.root.rotation.y = Math.atan2(-direction.x, -direction.z) + rival.yawOffset + rival.drift * .48;
+}
+
+function aimRival(rival, point, dt) {
+  rivalDirection(rival, point, T.MathUtils.lerp(rival.line, rival.targetLine, .14));
+  const target = Math.atan2(-direction.x, -direction.z);
+  rival.heading = dt === 0 ? target : rival.heading + angleDelta(target, rival.heading) * (1 - Math.exp(-13 * dt));
+  rival.root.rotation.y = rival.heading + rival.yawOffset + rival.drift * .48;
 }
 
 export function resetRival(rival) {
@@ -228,7 +236,7 @@ export function resetRival(rival) {
   rival.scanIn = 0;
   trackPosition(rival.distance, rival.line, next);
   rival.root.position.copy(next);
-  aimRival(rival, next);
+  aimRival(rival, next, 0);
 }
 
 export function driveRival(rival, rocks, dt) {
@@ -252,7 +260,7 @@ export function driveRival(rival, rocks, dt) {
     rival.yawOffset -= headingError * (1 - Math.exp(-3.3 * dt));
   }
   trackPosition(rival.distance, rival.line, next);
-  aimRival(rival, next);
+  rivalDirection(rival, next);
   trackPosition(rival.distance + 5, rival.line, probe);
   trackPosition(rival.distance + 9, rival.line, ahead);
   upcoming.subVectors(ahead, probe).normalize();
@@ -276,10 +284,12 @@ export function driveRival(rival, rocks, dt) {
   rival.offset.addScaledVector(rival.knock, dt).multiplyScalar(Math.exp(-.95 * dt));
   rival.knock.multiplyScalar(Math.exp(-2.2 * dt));
   trackPosition(rival.distance, rival.line, next);
-  aimRival(rival, next);
+  rivalDirection(rival, next);
   const slide = T.MathUtils.clamp(rival.line - rival.drift * .32, -2.17, 2.17) - rival.line;
-  next.x += direction.z * slide;
-  next.z -= direction.x * slide;
+  const slideX = direction.z * slide, slideZ = -direction.x * slide;
+  aimRival(rival, next, dt);
+  next.x += slideX;
+  next.z += slideZ;
   next.add(rival.offset);
   next.y = rival.root.position.y;
   rival.velocity.subVectors(next, rival.root.position).multiplyScalar(1 / dt);
@@ -310,6 +320,7 @@ function applyImpact(driver, axis, strength, lever) {
 
 function separate(driver, axis, distance) {
   driver.root.position.addScaledVector(axis, distance);
+  driver.contactOffset.addScaledVector(axis, -distance).clampLength(0, .48);
   if (driver.autopilot) driver.offset.addScaledVector(axis, distance);
 }
 

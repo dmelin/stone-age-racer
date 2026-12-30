@@ -3,6 +3,7 @@ import { makeArches, makeLapTracker, recordCrossing } from './checkpoints.js';
 import { makeDizzyMarkers } from './dizzy-markers.js';
 import { bumpCars, coastDizzy, driveRival, groundSpeedFactor, hitLargeRocks, makeDriver, resetDriver, resetRival, rideOverRocks, steerPlayer } from './driving.js';
 import { makeGround } from './ground.js';
+import { makeRacePresentation } from './race-presentation.js';
 import { containBuggy, makeTrack, startingYaw, trackPosition } from './track.js';
 import { makeFocus } from './focus.js';
 import { makeWheelSpray } from './wheel-spray.js';
@@ -14,6 +15,7 @@ const buggyScale = .47;
 const gridDistance = -4.7;
 const rivalGridDistance = -2.0;
 const playerEnabled = false;
+const physicsStep = 1 / 120;
 const status = document.querySelector('#status');
 
 function start() {
@@ -54,6 +56,7 @@ function start() {
     rival.autopilot = true;
   }
   const drivers = buggy ? [buggy, ...rivals] : rivals;
+  const presentation = makeRacePresentation(drivers);
   document.querySelector('main').classList.toggle('spectating', !buggy);
   document.querySelector('[data-racer="23"]').hidden = !buggy;
   const raceRows = document.querySelectorAll('.standings tbody tr:not([hidden])');
@@ -93,6 +96,7 @@ function start() {
       buggy.root.rotation.y = startingYaw;
     }
     for (const rival of rivals) resetRival(rival);
+    presentation.capture();
     for (const entry of entries) entry.progress = makeLapTracker(entry.driver.root.position);
     speedFactor = 1;
     follow.copy(watched().root.position);
@@ -163,6 +167,9 @@ function start() {
   window.addEventListener('resize', resize);
 
   function step(dt) {
+    presentation.capture();
+    const contactFade = Math.exp(-22 * dt);
+    for (const driver of drivers) driver.contactOffset.multiplyScalar(contactFade);
     let handling;
     let throttle = 0;
     let drifting = false;
@@ -206,12 +213,13 @@ function start() {
     const dt = Math.min((now - previous) / 1000, .05);
     previous = now;
     accumulator += dt;
-    while (accumulator >= 1 / 120) {
-      step(1 / 120);
-      accumulator -= 1 / 120;
+    while (accumulator >= physicsStep) {
+      step(physicsStep);
+      accumulator -= physicsStep;
     }
     tireTracks.flush();
     spray.upload();
+    presentation.apply(accumulator / physicsStep);
     updateDizzyMarkers(now);
     const cameraTarget = watched();
     const cameraSpeedFactor = buggy ? speedFactor : 1;
@@ -236,7 +244,11 @@ function start() {
       const laps = String(progress.laps);
       if (cells[2].textContent !== laps) cells[2].textContent = laps;
     }
-    focus.draw(scene, blur);
+    try {
+      focus.draw(scene, blur);
+    } finally {
+      presentation.restore();
+    }
   }
 
   reset();
