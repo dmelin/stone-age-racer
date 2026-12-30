@@ -137,7 +137,8 @@ function start() {
     const result = document.createElement('li');
     result.textContent = entry.cells[0].textContent + ' · ' + time.toFixed(1) + ' s';
     raceResults.appendChild(result);
-    raceStatus.textContent = raceNumber === racesPerSeries ? 'Series complete · 4 races' : 'Race ' + raceNumber + ' complete';
+    raceStatus.textContent = raceNumber === racesPerSeries
+      ? 'Series complete · ' + racesPerSeries + ' races' : 'Race ' + raceNumber + ' complete';
     raceLog.flush();
   }
 

@@ -219,3 +219,19 @@ Reran the same four grids at five laps per race. Lap averages include each car's
 | Heavy | 0 → 0 | 18.05 → 17.45 s | 17 → 0 |
 
 The new winners were Speedster (74.10 s), Speedster (81.59 s), Standard (84.51 s), and Standard (84.32 s). The Heavy completed four laps each time. See the [previous run](balance-results.json) and the [Heavy resistance run](balance-results-heavy.json) for the full car-by-car results.
+
+## 20 · One more speed point for the Heavy
+
+> move 1 point from handling to speed, try 3 races
+
+Shifted the Heavy from 7 mass, 6 handling, and 2 speed to **7 mass, 5 handling, and 3 speed**. Its point budget stays at 15, and its rock-stun threshold stays at 7.9 m/s. The AI-only series now runs three five-lap races.
+
+Compared the same first three starting grids with the previous Heavy. Lap means include completed laps before the winner ended each race.
+
+| Vehicle | Wins before → after | Avg. lap before → after | Stuns before → after |
+| --- | ---: | ---: | ---: |
+| Standard | 1 → 0 | 16.44 → 17.03 s | 8 → 8 |
+| Speedster | 2 → 3 | 16.08 → 16.29 s | 4 → 5 |
+| Heavy | 0 → 0 | 17.46 → 18.50 s | 0 → 1 |
+
+The Speedster won all three races in 80.72 s, 79.36 s, and 85.63 s. The Heavy completed four laps each time. The higher top speed did not yield a faster average lap in this run. Full results are in [balance-results-heavy-speed.json](balance-results-heavy-speed.json).

@@ -1,12 +1,11 @@
 export const lapsPerRace = 5;
-export const racesPerSeries = 4;
+export const racesPerSeries = 3;
 export const restartDelay = 1.65;
 
 const grids = [
   [-1.85, 0, 1.85],
   [0, 1.85, -1.85],
-  [1.85, -1.85, 0],
-  [0, -1.85, 1.85]
+  [1.85, -1.85, 0]
 ];
 
 export function stageRivals(rivals, raceNumber) {

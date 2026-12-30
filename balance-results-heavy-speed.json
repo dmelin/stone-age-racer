@@ -1,0 +1,222 @@
+{
+  "lapsPerRace": 5,
+  "vehicleTypes": {
+    "standard": {
+      "mass": 5,
+      "handling": 5,
+      "speed": 5
+    },
+    "speedster": {
+      "mass": 3,
+      "handling": 4,
+      "speed": 8
+    },
+    "heavy": {
+      "mass": 7,
+      "handling": 5,
+      "speed": 3
+    }
+  },
+  "stunThresholdMetersPerSecond": {
+    "standard": 5.4,
+    "speedster": 5.4,
+    "heavy": 7.9
+  },
+  "results": [
+    {
+      "race": 1,
+      "winner": "speedster",
+      "seconds": 80.72,
+      "cars": [
+        {
+          "vehicle": "standard",
+          "car": "18",
+          "lane": -1.85,
+          "laps": 4,
+          "lapTimes": [
+            15.98,
+            16.63,
+            16.8,
+            16.61
+          ],
+          "rockHits": 91,
+          "stuns": 3,
+          "stunnedSeconds": 2.23,
+          "sandCuts": 5,
+          "trafficChanges": 10,
+          "offTrackSeconds": 12,
+          "nextGate": 4
+        },
+        {
+          "vehicle": "speedster",
+          "car": "99",
+          "lane": 0,
+          "laps": 5,
+          "lapTimes": [
+            20.11,
+            14.61,
+            16.67,
+            13.92,
+            15
+          ],
+          "rockHits": 124,
+          "stuns": 1,
+          "stunnedSeconds": 0.65,
+          "sandCuts": 5,
+          "trafficChanges": 36,
+          "offTrackSeconds": 9.4,
+          "nextGate": 2
+        },
+        {
+          "vehicle": "heavy",
+          "car": "88",
+          "lane": 1.85,
+          "laps": 4,
+          "lapTimes": [
+            19.43,
+            17.16,
+            17.76,
+            17.07
+          ],
+          "rockHits": 83,
+          "stuns": 1,
+          "stunnedSeconds": 1.34,
+          "sandCuts": 5,
+          "trafficChanges": 11,
+          "offTrackSeconds": 9.3,
+          "nextGate": 3
+        }
+      ]
+    },
+    {
+      "race": 2,
+      "winner": "speedster",
+      "seconds": 79.36,
+      "cars": [
+        {
+          "vehicle": "standard",
+          "car": "18",
+          "lane": 0,
+          "laps": 4,
+          "lapTimes": [
+            18.88,
+            16.3,
+            17.09,
+            16.46
+          ],
+          "rockHits": 67,
+          "stuns": 1,
+          "stunnedSeconds": 0.6,
+          "sandCuts": 5,
+          "trafficChanges": 18,
+          "offTrackSeconds": 8.7,
+          "nextGate": 4
+        },
+        {
+          "vehicle": "speedster",
+          "car": "99",
+          "lane": 1.85,
+          "laps": 5,
+          "lapTimes": [
+            16.28,
+            15.35,
+            15.79,
+            16.26,
+            15.22
+          ],
+          "rockHits": 12,
+          "stuns": 1,
+          "stunnedSeconds": 0.4,
+          "sandCuts": 5,
+          "trafficChanges": 3,
+          "offTrackSeconds": 10,
+          "nextGate": 2
+        },
+        {
+          "vehicle": "heavy",
+          "car": "88",
+          "lane": -1.85,
+          "laps": 4,
+          "lapTimes": [
+            18.36,
+            18.73,
+            18.59,
+            18.79
+          ],
+          "rockHits": 120,
+          "stuns": 0,
+          "stunnedSeconds": 0,
+          "sandCuts": 5,
+          "trafficChanges": 6,
+          "offTrackSeconds": 7.5,
+          "nextGate": 3
+        }
+      ]
+    },
+    {
+      "race": 3,
+      "winner": "speedster",
+      "seconds": 85.63,
+      "cars": [
+        {
+          "vehicle": "standard",
+          "car": "18",
+          "lane": 1.85,
+          "laps": 4,
+          "lapTimes": [
+            17.37,
+            18.42,
+            16.33,
+            17.53
+          ],
+          "rockHits": 87,
+          "stuns": 4,
+          "stunnedSeconds": 3.13,
+          "sandCuts": 5,
+          "trafficChanges": 7,
+          "offTrackSeconds": 11.5,
+          "nextGate": 5
+        },
+        {
+          "vehicle": "speedster",
+          "car": "99",
+          "lane": -1.85,
+          "laps": 5,
+          "lapTimes": [
+            17.76,
+            15.8,
+            17.12,
+            13.53,
+            20.97
+          ],
+          "rockHits": 379,
+          "stuns": 3,
+          "stunnedSeconds": 1.29,
+          "sandCuts": 6,
+          "trafficChanges": 11,
+          "offTrackSeconds": 14.5,
+          "nextGate": 2
+        },
+        {
+          "vehicle": "heavy",
+          "car": "88",
+          "lane": 0,
+          "laps": 4,
+          "lapTimes": [
+            21.85,
+            18.11,
+            18.15,
+            18
+          ],
+          "rockHits": 175,
+          "stuns": 0,
+          "stunnedSeconds": 0,
+          "sandCuts": 5,
+          "trafficChanges": 1,
+          "offTrackSeconds": 9.5,
+          "nextGate": 3
+        }
+      ]
+    }
+  ]
+}

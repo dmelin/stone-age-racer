@@ -5,7 +5,7 @@ function vehicle(mass, handling, speed) {
 export const vehicleTypes = Object.freeze({
   standard: vehicle(5, 5, 5),
   speedster: vehicle(3, 4, 8),
-  heavy: vehicle(7, 6, 2)
+  heavy: vehicle(7, 5, 3)
 });
 
 export function vehicleTopSpeed(type) {
