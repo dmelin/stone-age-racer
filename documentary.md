@@ -295,3 +295,13 @@ Separated renderer initialization errors from scene setup errors so the WebGL me
 Gave each wheel a separate landing shock. The buggy's airborne pitch and roll, plus the surface height under each tire, determine which wheel touches first. That wheel compresses first and carries more of the impact, tipping the chassis toward the loaded corner. The other shocks follow as their wheels come down. The suspension rebounds briefly and then settles through damping.
 
 In a controlled tilted drop, the left rear compressed about 58 ms before the right front. A level drop compressed all four together. Both produced a visible rebound and then settled. The race physics still controls when the buggy leaves and returns to the ground.
+
+## 26 · Steering around a blocked lane
+
+> look at the data... when I block the ai path.. they drive sideways to pass me, log downloaded
+
+The downloaded race showed several passing targets flipping sides while the player was stopped nearby. The AI could move toward the new lane at a fixed sideways rate even as it braked, while its nose followed a separate heading.
+
+The AI now spends its available road speed on both forward travel and the turn into a new line. Its heading follows that arc, and the planner gives an in-progress pass more weight before changing sides. If a car stops too close to turn around a stationary blocker, it waits briefly, checks behind, and backs up to create room. Race samples now include heading, forward speed, and sideways speed.
+
+Verified three passes around a parked car. A moving rival steered around directly. Both close starts backed out once, turned around the blocker, and cleared it without moving the parked buggy.

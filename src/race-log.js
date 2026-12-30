@@ -61,8 +61,13 @@ export function makeRaceLog() {
       for (const { driver, progress } of entries) {
         const { x, z } = driver.root.position;
         const speed = +((driver.velocity.length()) * 3.6).toFixed(1);
+        const yaw = driver.root.rotation.y;
+        const { x: vx, z: vz } = driver.velocity;
         write('car-state', {
           car: driver.number, x: +x.toFixed(2), z: +z.toFixed(2), speed,
+          heading: +(((yaw * 180 / Math.PI % 360 + 540) % 360) - 180).toFixed(1),
+          forwardSpeed: +((-vx * Math.sin(yaw) - vz * Math.cos(yaw)) * 3.6).toFixed(1),
+          sideSpeed: +((vx * Math.cos(yaw) - vz * Math.sin(yaw)) * 3.6).toFixed(1),
           lap: progress.laps, nextGate: progress.nextGate + 1,
           line: +(driver.line ?? 0).toFixed(2), targetLine: +(driver.targetLine ?? 0).toFixed(2),
           dizzy: +driver.dizzy.toFixed(2), drift: +(driver.drift ?? 0).toFixed(2)

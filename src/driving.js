@@ -299,6 +299,8 @@ function laneChangeRate(rival) {
   return 3.4 + (rival.type.handling - 5) * .55;
 }
 
+const maxPassAngle = .55;
+
 function getTraffic(rival, drivers, forward) {
   const ahead = [];
   let alongside = null;
@@ -325,9 +327,10 @@ function getTraffic(rival, drivers, forward) {
 }
 
 function approachSpeed(rival, drivers) {
-  const yaw = rival.heading;
+  const yaw = rival.heading + rival.passAngle;
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
   let cap = rival.topSpeed;
+  let blocker = null;
   for (const other of drivers) {
     if (other === rival) continue;
     const dx = other.root.position.x - rival.root.position.x, dz = other.root.position.z - rival.root.position.z;
@@ -341,9 +344,25 @@ function approachSpeed(rival, drivers) {
       || Math.abs(side + lateralMotion * Math.min(.38, time)) >= halfWidth) continue;
     const otherSpeed = Math.max(0, other.velocity.x * fx + other.velocity.z * fz);
     const room = Math.max(0, gap - .32 - otherSpeed * .22);
-    cap = Math.min(cap, Math.sqrt(otherSpeed ** 2 + 2 * 8.5 * room));
+    const safeSpeed = Math.sqrt(otherSpeed ** 2 + 2 * 8.5 * room);
+    if (safeSpeed < cap) {
+      cap = safeSpeed;
+      blocker = other;
+    }
   }
-  return cap;
+  return { cap, blocker };
+}
+
+function hasRoomBehind(rival, drivers) {
+  const fx = -Math.sin(rival.heading), fz = -Math.cos(rival.heading);
+  return drivers.every(other => {
+    if (other === rival) return true;
+    const dx = other.root.position.x - rival.root.position.x;
+    const dz = other.root.position.z - rival.root.position.z;
+    const along = dx * fx + dz * fz;
+    const across = Math.abs(dx * fz - dz * fx);
+    return along >= 0 || along < -5.8 || across > rival.bumperRadius + other.bumperRadius + .32;
+  });
 }
 
 function chooseRivalLine(rival, rocks, drivers) {
@@ -356,7 +375,7 @@ function chooseRivalLine(rival, rocks, drivers) {
   const { ahead: traffic, alongside } = getTraffic(rival, drivers, routeForward);
   const gateRoom = distanceToCheckpoint(rival.distance);
   const preferred = T.MathUtils.clamp(rival.lane + .32 * Math.sin(rival.routeLap * 2.4 + (rival.routeSeed ?? 0) + rival.lane), -2.13, 2.13);
-  const options = [preferred, ...laneOptions];
+  const options = [...new Set([preferred, ...laneOptions, T.MathUtils.clamp(rival.targetLine, -2.15, 2.15)])];
   if (gateRoom > 14) options.push(-3.32, -2.76, 2.76, 3.32);
   const contest = alongside && !rival.hitRock && rival.speed > 5.2 && rival.inverseMass <= alongside.other.inverseMass * 1.1
     ? T.MathUtils.clamp(rival.line + Math.sign(alongside.across) * .72, -2.04, 2.04) : null;
@@ -394,7 +413,7 @@ function chooseRivalLine(rival, rocks, drivers) {
     routeStart.copy(position);
     for (let distance = 1; distance <= 21; distance += 2) {
       const time = distance / planningSpeed;
-      const shift = lateralRate * time;
+      const shift = Math.min(lateralRate * time, distance * Math.tan(maxPassAngle));
       const gateAhead = gateRoom - distance;
       const permittedLane = gateAhead > -2 && gateAhead < 5 ? T.MathUtils.clamp(lane, -1.9, 1.9) : lane;
       const sampleLane = rival.line + T.MathUtils.clamp(permittedLane - rival.line, -shift, shift);
@@ -443,8 +462,10 @@ function chooseRivalLine(rival, rocks, drivers) {
       ? Math.max(0, rival.hitRock.radius + rival.bumperRadius + .32 - Math.abs(lane - blockedLane)) : 0;
     const canContest = lane === contest && blocked === 0 && risk < .22 && tailgating < .2;
     const pressure = canContest ? Math.min(7, 2.8 + (alongside.other.inverseMass / rival.inverseMass - 1) * 1.4) : 0;
+    const reversingPass = Math.abs(rival.targetLine - rival.line) > .3 && (lane - rival.line) * (rival.targetLine - rival.line) < 0;
+    const changeCost = Math.abs(lane - rival.targetLine) * (traffic.length ? .72 : .28);
     const cost = travel * .87 + risk * 12 + blocked * 21 + recoveryRisk * 13 + tailgating * 4.3
-      + Math.abs(lane - preferred) * .25 + Math.abs(lane - rival.targetLine) * .20 - pressure;
+      + Math.abs(lane - preferred) * .25 + changeCost + (traffic.length && reversingPass ? 1.05 : 0) - pressure;
     if (cost < best) {
       best = cost;
       target = lane;
@@ -470,10 +491,10 @@ function rivalDirection(rival, point, line = rival.line) {
 }
 
 function aimRival(rival, point, dt) {
-  rivalDirection(rival, point, T.MathUtils.lerp(rival.line, rival.targetLine, .14));
+  rivalDirection(rival, point);
   const target = Math.atan2(-direction.x, -direction.z);
   rival.heading = dt === 0 ? target : rival.heading + angleDelta(target, rival.heading) * (1 - Math.exp(-13 * dt));
-  rival.root.rotation.y = rival.heading + rival.yawOffset + rival.drift * .48;
+  rival.root.rotation.y = rival.heading + rival.passAngle + rival.yawOffset + rival.drift * .48;
 }
 
 export function resetRival(rival) {
@@ -482,6 +503,9 @@ export function resetRival(rival) {
   rival.routeLap = 0;
   rival.distance = rival.start;
   rival.line = rival.targetLine = rival.lane;
+  rival.laneAngle = rival.passAngle = 0;
+  rival.waitingForTraffic = 0;
+  rival.reverseBlocker = null;
   rival.drift = 0;
   rival.hitRock = null;
   rival.reverseFor = 0;
@@ -517,8 +541,6 @@ export function driveRival(rival, rocks, dt, drivers = []) {
     chooseRivalLine(rival, rocks, drivers);
     rival.scanIn = .14 - .025 * handling;
   }
-  const lineStep = laneChangeRate(rival) * dt * (rival.airborne ? .40 : 1);
-  rival.line += T.MathUtils.clamp(rival.targetLine - rival.line, -lineStep, lineStep);
   rival.yawOffset += rival.yawRate * dt;
   rival.yawRate *= Math.exp(-1.35 * dt);
   if (Math.abs(rival.yawRate) < .75) {
@@ -544,14 +566,41 @@ export function driveRival(rival, rocks, dt, drivers = []) {
   const freeSpeed = rival.topSpeed * .98 * (1 - corner) * alignment * rival.rockPace
     * (recovering ? .29 : 1 - Math.abs(rival.drift) * .045);
   const escapePace = rival.escapeLine !== null && Math.abs(rival.line - rival.escapeLine) > .27 ? 1.35 : Infinity;
-  const targetSpeed = Math.min(freeSpeed, approachSpeed(rival, drivers), escapePace);
+  const { cap, blocker } = approachSpeed(rival, drivers);
+  const targetSpeed = Math.min(freeSpeed, cap, escapePace);
+  if (blocker && cap < .8 && rival.speed < 1.0 && blocker.velocity.lengthSq() < 1) {
+    rival.waitingForTraffic += dt;
+    if (rival.waitingForTraffic > .8 && hasRoomBehind(rival, drivers)) {
+      rival.reverseFor = 1.26;
+      rival.reverseSpeed = 0;
+      rival.reverseBlocker = blocker;
+      rival.waitingForTraffic = 0;
+      rival.report?.('traffic-back-out', { behind: blocker.number });
+      return;
+    }
+  } else {
+    rival.waitingForTraffic = 0;
+  }
   const response = targetSpeed < rival.speed ? 3.8 + handling * .65 : 1.8;
   rival.speed = T.MathUtils.damp(rival.speed, targetSpeed, response, dt);
   const pace = rival.speed * groundSpeedFactor(rival);
+  const laneError = rival.targetLine - rival.line;
+  const lookAhead = 1.32 + pace * .16;
+  const desiredAngle = T.MathUtils.clamp(Math.atan2(laneError, lookAhead), -maxPassAngle, maxPassAngle);
+  const steeringResponse = (6.6 + handling * .60) * (rival.airborne ? .37 : 1);
+  rival.laneAngle = T.MathUtils.damp(rival.laneAngle, desiredAngle, steeringResponse, dt);
+  const lateralLimit = Math.min(laneChangeRate(rival), pace * Math.sin(maxPassAngle));
+  const lateralSpeed = T.MathUtils.clamp(pace * Math.sin(rival.laneAngle), -lateralLimit, lateralLimit);
+  const laneStep = lateralSpeed * dt;
+  const laneMove = laneStep * laneError > 0 ? Math.sign(laneStep) * Math.min(Math.abs(laneStep), Math.abs(laneError)) : 0;
+  rival.line += laneMove;
+  const sideways = laneMove / dt;
+  const forward = Math.sqrt(Math.max(0, pace ** 2 - sideways ** 2));
+  if (pace > .08) rival.passAngle = Math.atan2(sideways, forward);
   trackPosition(rival.distance - .40, rival.line, probe);
   trackPosition(rival.distance + .40, rival.line, ahead);
   const laneDistance = T.MathUtils.clamp(ahead.distanceTo(probe) / .80, .57, 1.55);
-  const progress = pace * dt / laneDistance;
+  const progress = forward * dt / laneDistance;
   rival.distance += progress;
   if (rival.escapeLine !== null) {
     rival.escapeRemaining -= progress;
@@ -561,7 +610,7 @@ export function driveRival(rival, rocks, dt, drivers = []) {
     rival.distance -= trackLength;
     rival.routeLap++;
   }
-  rival.offset.addScaledVector(rival.knock, dt).multiplyScalar(Math.exp(-.95 * dt));
+  rival.offset.addScaledVector(rival.knock, dt).multiplyScalar(Math.exp(-Math.min(.95, pace * .14) * dt));
   rival.knock.multiplyScalar(Math.exp(-2.2 * dt));
   trackPosition(rival.distance, rival.line, next);
   rivalDirection(rival, next);
@@ -576,7 +625,7 @@ export function driveRival(rival, rocks, dt, drivers = []) {
   rival.velocity.subVectors(next, rival.root.position).multiplyScalar(1 / dt);
   rival.root.position.copy(next);
   hitLargeRocks(rival, rocks);
-  const steering = T.MathUtils.clamp(bendAngle - rival.drift * .76, -.43, .43);
+  const steering = T.MathUtils.clamp(bendAngle + rival.laneAngle - rival.drift * .76, -.50, .50);
   for (const wheel of rival.wheels) {
     wheel.spin.rotation.x -= pace * dt / (wheel.radius * rival.scale);
     if (wheel.front) wheel.steer.rotation.y = steering;
@@ -587,6 +636,8 @@ export function driveRival(rival, rocks, dt, drivers = []) {
 function backOut(rival, rocks, dt) {
   rival.reverseFor = Math.max(0, rival.reverseFor - dt);
   rival.reverseSpeed = T.MathUtils.damp(rival.reverseSpeed, 2.8, 8, dt);
+  rival.laneAngle = T.MathUtils.damp(rival.laneAngle, 0, 8, dt);
+  rival.passAngle = T.MathUtils.damp(rival.passAngle, 0, 8, dt);
   trackPosition(rival.distance, rival.line, next);
   rivalDirection(rival, next);
   rival.velocity.copy(direction).multiplyScalar(-rival.reverseSpeed);
@@ -606,7 +657,13 @@ function backOut(rival, rocks, dt) {
   }
   rideOverRocks(rival, rocks, dt, 0, 0);
   if (rival.reverseFor === 0) {
-    rival.escapeLine = chooseEscapeLine(rival, rocks);
+    const blocker = rival.reverseBlocker;
+    const obstructions = blocker ? [...rocks, {
+      x: blocker.root.position.x, z: blocker.root.position.z,
+      radius: blocker.bumperRadius + blocker.bumperOffset + .21, height: blockingHeight
+    }] : rocks;
+    rival.reverseBlocker = null;
+    rival.escapeLine = chooseEscapeLine(rival, obstructions);
     rival.escapeRemaining = 9;
   }
 }
