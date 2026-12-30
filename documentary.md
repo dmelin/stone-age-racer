@@ -102,3 +102,9 @@ A separate tracker for each driver records forward crossings through the five op
 Moved arch 1 onto the checkered start and finish line and staged all three buggies behind it. The first crossing starts the lap. Drivers then pass arches 2–5 in order and return through arch 1 to finish it.
 
 Rebuilt the arches with a finer rounded rock surface, uneven erosion, and a subtle grain. Their gray-beige tint uses the same base color as the larger scattered rocks.
+
+## 11 · Bedrock profiles
+
+> the arcs are a bit.. too wobbly.. they look like roots with a stone texture
+
+Reworked each arch as an opening through a broad piece of bedrock. A steadier opening, flatter faces, and wider shoulders replace the rounded tube profile. Small surface variations and weathered bands give the stone detail without making the silhouette ripple. Widened the physical footings to follow the new bases.

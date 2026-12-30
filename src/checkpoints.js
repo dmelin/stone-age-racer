@@ -3,7 +3,7 @@ import { randomFrom } from './buggy.js';
 import { trackLength, trackPosition } from './track.js';
 
 const opening = 3.10;
-const footingCenter = 3.69;
+const footingCenter = 3.84;
 
 function makeGate(fraction) {
   const meter = fraction * trackLength;
@@ -42,36 +42,40 @@ export function recordCrossing(progress, position) {
 
 function caveArch(seed) {
   const segments = 44;
-  const profile = 20;
+  const profile = [
+    [0, -.60], [.04, -.83], [.19, -.99], [.53, -1.02], [.87, -.97], [.98, -.78],
+    [1, -.53], [1, .53], [.96, .77], [.83, .96], [.49, 1], [.16, .95],
+    [.04, .79], [0, .56]
+  ];
   const positions = [], colors = [], uv = [], indices = [];
   const tint = new T.Color();
   for (let i = 0; i <= segments; i++) {
     const t = i / segments;
     const theta = Math.PI * t;
-    const height = Math.sin(theta);
-    const lean = height * Math.sin(seed * 1.9 + theta) * .32;
-    const thickness = .88 + .25 * Math.sin(theta * 3.5 + seed);
-    const depth = .79 + .23 * Math.cos(theta * 4.1 + seed);
-    const drift = .24 * Math.sin(theta * 2.8 + seed);
-    for (let j = 0; j < profile; j++) {
-      const angle = j * Math.PI * 2 / profile;
-      const outer = (1 - Math.cos(angle)) / 2;
-      const edge = Math.sin(angle);
-      const grain = Math.sin(theta * 19 + angle * 3 + seed) * Math.cos(theta * 31 - angle * 5);
-      const relief = (Math.sin(theta * 9.5 + angle * 3 + seed) * .12 + grain * .055) * height;
-      positions.push(
-        (opening + outer * (thickness + .39 * (1 - height))) * Math.cos(theta) + lean + relief,
-        -.24 + height * (3.85 + outer * 1.24) + relief * .8,
-        drift + edge * (depth + relief)
-      );
-      const band = .91 + .095 * Math.sin(theta * 8 + angle * 1.7 + seed) + grain * .055;
+    const across = Math.cos(theta);
+    const slope = Math.sin(theta);
+    const innerX = Math.sign(across) * Math.abs(across) ** .83 * opening;
+    const innerY = -.24 + slope ** .88 * 3.78;
+    const shoulder = Math.sin(theta * 2 + seed) * .20;
+    const outerX = Math.sign(across) * Math.abs(across) ** .62 * (4.56 + shoulder);
+    const outerY = -.24 + slope ** .52 * (5.36 + shoulder);
+    const depth = .98 + .30 * (1 - slope);
+    for (let j = 0; j < profile.length; j++) {
+      const [outer, edge] = profile[j];
+      const x = T.MathUtils.lerp(innerX, outerX, outer);
+      const y = T.MathUtils.lerp(innerY, outerY, outer);
+      const grain = Math.sin(x * 3.8 + y * 4.4 + seed) * Math.cos(x * 7.1 - y * 2.8);
+      const strata = Math.sin(y * 6.8 + x * .58 + seed);
+      const relief = grain * .036 + strata * .027;
+      positions.push(x + outer * relief, y + outer * relief, edge * (depth + relief * 1.7) + x * .022);
+      const band = .93 + strata * .065 + grain * .032;
       tint.set(0x9b947e).multiplyScalar(band);
       colors.push(tint.r, tint.g, tint.b);
-      uv.push(t * 5, j / profile);
+      uv.push(t * 5, j / profile.length);
       if (i < segments) {
-        const a = i * profile + j;
-        const b = i * profile + (j + 1) % profile;
-        indices.push(a, b + profile, a + profile, a, b, b + profile);
+        const a = i * profile.length + j;
+        const b = i * profile.length + (j + 1) % profile.length;
+        indices.push(a, a + profile.length, b + profile.length, a, b + profile.length, b);
       }
     }
   }
@@ -157,7 +161,7 @@ export function makeArches(scene) {
       footings.push({
         x: center.x + right.x * footingCenter * sign,
         z: center.z + right.z * footingCenter * sign,
-        radius: .58, height: 1.75
+        radius: .70, height: 1.75
       });
     }
     scene.add(arch);
