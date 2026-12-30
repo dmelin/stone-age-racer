@@ -14,8 +14,7 @@ import { vehicleTypes } from './vehicle-types.js';
 import './style.css';
 
 const buggyScale = .47;
-const gridDistance = -4.7;
-const playerEnabled = false;
+const playerEnabled = !new URLSearchParams(location.search).has('balance');
 const physicsStep = 1 / 120;
 const status = document.querySelector('#status');
 
@@ -46,19 +45,20 @@ function start() {
   const rocks = makeGround(scene, tireTracks);
   makeTrack(scene, tireTracks);
   rocks.push(...makeArches(scene));
-  const buggy = playerEnabled ? makeDriver(scene, '23', buggyScale) : null;
-  const rivals = [
-    { ...makeDriver(scene, '18', buggyScale, ['#826744', '#ddc28a', '#796449']), lane: -1.85 },
-    { ...makeDriver(scene, '99', buggyScale, undefined, vehicleTypes.speedster), lane: 0 },
-    { ...makeDriver(scene, '88', buggyScale, undefined, vehicleTypes.heavy), lane: 1.85 }
+  const heavy = makeDriver(scene, '88', buggyScale, undefined, vehicleTypes.heavy);
+  const buggy = playerEnabled ? heavy : null;
+  const drivers = [
+    makeDriver(scene, '18', buggyScale, ['#826744', '#ddc28a', '#796449']),
+    makeDriver(scene, '99', buggyScale, undefined, vehicleTypes.speedster),
+    heavy
   ];
-  const drivers = buggy ? [buggy, ...rivals] : rivals;
+  const rivals = drivers.filter(driver => driver !== buggy);
   const raceLog = makeRaceLog();
   for (const driver of drivers) driver.report = (event, data) => raceLog.write(event, { car: driver.number, ...data });
   const presentation = makeRacePresentation(drivers);
   document.querySelector('main').classList.toggle('spectating', !buggy);
-  document.querySelector('[data-racer="23"]').hidden = !buggy;
-  const raceRows = document.querySelectorAll('.standings tbody tr:not([hidden])');
+  if (buggy) document.querySelector('[data-racer="88"] th').textContent = '88 · Heavy (you)';
+  const raceRows = document.querySelectorAll('.standings tbody tr');
   const spray = makeWheelSpray(scene, drivers);
   const updateDizzyMarkers = makeDizzyMarkers(scene, drivers);
   const entries = drivers.map((driver, i) => ({
@@ -76,6 +76,7 @@ function start() {
   const controlKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'KeyR', 'KeyF']);
   const held = (...codes) => codes.some(code => keyboard.has(code) || [...pointers.values()].includes(code));
   const focusButton = document.querySelector('#focus');
+  const startButton = document.querySelector('#start-race');
   const spectateButton = document.querySelector('#spectate');
   const raceStatus = document.querySelector('#race-status');
   const raceResults = document.querySelector('#race-results');
@@ -91,16 +92,22 @@ function start() {
   const watched = () => buggy ?? rivals[watchedIndex];
   let raceNumber = 1;
   let winner = null;
+  let ready = false;
+  const finishers = [];
   let intermission = 0;
 
   function resetRace() {
     winner = null;
-    stageRivals(rivals, raceNumber);
+    ready = Boolean(buggy);
+    finishers.length = 0;
+    startButton.hidden = !ready;
+    stageRivals(drivers, raceNumber, buggy);
     raceLog.startRace(raceNumber, drivers);
-    raceStatus.textContent = 'Race ' + raceNumber + ' of ' + racesPerSeries + ' · ' + lapsPerRace + ' laps';
+    raceStatus.textContent = ready ? 'Ready · ' + lapsPerRace + ' laps'
+      : 'Race ' + raceNumber + ' of ' + racesPerSeries + ' · ' + lapsPerRace + ' laps';
     if (buggy) {
       resetDriver(buggy);
-      trackPosition(gridDistance, 0, buggy.root.position);
+      trackPosition(buggy.start, buggy.lane, buggy.root.position);
       buggy.root.rotation.y = startingYaw;
     }
     for (const rival of rivals) resetRival(rival);
@@ -108,6 +115,7 @@ function start() {
     for (const entry of entries) {
       entry.progress = makeLapTracker(entry.driver.root.position);
       entry.lapStarted = null;
+      entry.finished = false;
     }
     speedFactor = 1;
     follow.copy(watched().root.position);
@@ -124,22 +132,41 @@ function start() {
   }
 
   function finishRace(entry) {
-    winner = entry.driver;
-    intermission = restartDelay;
+    entry.finished = true;
+    finishers.push(entry);
     const time = raceLog.time();
+    entry.finishedAt = time;
+    const result = document.createElement('li');
+    result.textContent = entry.cells[0].textContent + ' · ' + time.toFixed(1) + ' s';
+    raceResults.appendChild(result);
+    if (buggy) {
+      raceLog.write('car-finish', { car: entry.driver.number, place: finishers.length, seconds: +time.toFixed(3) });
+      if (entry.driver !== buggy) {
+        raceStatus.textContent = 'Keep racing · ' + lapsPerRace + ' laps';
+        return;
+      }
+    }
+    winner = finishers[0].driver;
+    intermission = restartDelay;
     raceLog.write('race-finish', {
-      winner: winner.number, seconds: +time.toFixed(3),
+      winner: winner.number, seconds: +finishers[0].finishedAt.toFixed(3),
+      ...(buggy ? { playerPlace: finishers.length, playerSeconds: +time.toFixed(3) } : {}),
       orderAtFinish: entries.map(({ driver, progress }) => ({
         car: driver.number, laps: progress.laps, nextGate: progress.nextGate + 1,
         checkpoints: progress.started ? progress.nextGate || gateCount : 0
       })).sort((a, b) => b.laps - a.laps || b.checkpoints - a.checkpoints)
     });
-    const result = document.createElement('li');
-    result.textContent = entry.cells[0].textContent + ' · ' + time.toFixed(1) + ' s';
-    raceResults.appendChild(result);
-    raceStatus.textContent = raceNumber === racesPerSeries
+    raceStatus.textContent = buggy ? 'Finished · Place ' + finishers.length : raceNumber === racesPerSeries
       ? 'Series complete · ' + racesPerSeries + ' races' : 'Race ' + raceNumber + ' complete';
     raceLog.flush();
+  }
+
+  function startPlayerRace() {
+    if (!ready) return;
+    ready = false;
+    startButton.hidden = true;
+    raceStatus.textContent = 'Race underway · ' + lapsPerRace + ' laps';
+    raceLog.write('green-flag');
   }
 
   function toggleFocus() {
@@ -165,6 +192,7 @@ function start() {
     if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return;
     event.preventDefault();
     keyboard.add(event.code);
+    if (event.code === 'KeyW' || event.code === 'ArrowUp') startPlayerRace();
     if (event.repeat) return;
     if (event.code === 'KeyR') restartSeries();
     if (event.code === 'KeyF') toggleFocus();
@@ -179,6 +207,7 @@ function start() {
       event.preventDefault();
       button.setPointerCapture(event.pointerId);
       pointers.set(event.pointerId, button.dataset.drive);
+      if (button.dataset.drive === 'KeyW') startPlayerRace();
     });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
       button.addEventListener(type, event => pointers.delete(event.pointerId));
@@ -189,6 +218,7 @@ function start() {
     if (event.detail) focusButton.blur();
   });
   spectateButton.addEventListener('click', watchNext);
+  startButton.addEventListener('click', startPlayerRace);
   document.querySelector('#race-log').addEventListener('click', () => raceLog.download());
   document.querySelector('#reset').addEventListener('click', event => {
     restartSeries();
@@ -208,9 +238,10 @@ function start() {
 
   function step(dt) {
     presentation.capture();
+    if (ready) return;
     if (winner) {
       spray.step(dt);
-      if (raceNumber < racesPerSeries && (intermission -= dt) <= 0) {
+      if (!buggy && raceNumber < racesPerSeries && (intermission -= dt) <= 0) {
         raceNumber++;
         resetRace();
       }
@@ -250,6 +281,7 @@ function start() {
       spray.emit(buggy, 1, false, dt);
     }
     for (const entry of entries) {
+      if (entry.finished) continue;
       const { driver, progress } = entry;
       const gate = progress.nextGate;
       const laps = progress.laps;
@@ -264,9 +296,11 @@ function start() {
           entry.lapStarted = time;
         }
       }
+      if (progress.laps >= lapsPerRace) {
+        finishRace(entry);
+        if (winner) break;
+      }
     }
-    const finished = entries.find(entry => entry.progress.laps >= lapsPerRace);
-    if (finished) finishRace(finished);
     raceLog.sample(entries);
     for (const rival of rivals) {
       const sliding = Math.abs(rival.drift) > .22;
@@ -307,8 +341,8 @@ function start() {
       meter.style.transform = 'scaleX(' + Math.min(1, speed / (cameraTarget.topSpeed * 3.6)) + ')';
       shownSpeed = speed;
     }
-    for (const { cells, progress } of entries) {
-      const next = progress.nextGate === 0 && progress.started ? 'FIN' : String(progress.nextGate + 1);
+    for (const { cells, progress, finished } of entries) {
+      const next = finished ? 'DONE' : progress.nextGate === 0 && progress.started ? 'FIN' : String(progress.nextGate + 1);
       if (cells[1].textContent !== next) cells[1].textContent = next;
       const laps = String(progress.laps);
       if (cells[2].textContent !== laps) cells[2].textContent = laps;

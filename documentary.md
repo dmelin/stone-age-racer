@@ -235,3 +235,11 @@ Compared the same first three starting grids with the previous Heavy. Lap means 
 | Heavy | 0 → 0 | 17.46 → 18.50 s | 0 → 1 |
 
 The Speedster won all three races in 80.72 s, 79.36 s, and 85.63 s. The Heavy completed four laps each time. The higher top speed did not yield a faster average lap in this run. Full results are in [balance-results-heavy-speed.json](balance-results-heavy-speed.json).
+
+## 21 · Drive the Heavy
+
+> let me run a race driving the heavy
+
+The default game now seats the player in #88, the 7 mass / 5 handling / 3 speed Heavy, against the Standard and Speedster. The grid waits for the Start Race button or the first accelerator input. The player can complete all five laps even if an AI rival finishes earlier. The result shows the finishing place and time, and Reset stages a fresh race.
+
+The AI-only three-race series is still available at [the balance URL](http://127.0.0.1:5173/?balance=1), with the original rotating grids and camera controls.

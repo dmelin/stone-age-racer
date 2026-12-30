@@ -47,7 +47,9 @@ export function makeRaceLog() {
       race = number;
       nextSample = 1;
       stopped.clear();
-      write('race-start', { grid: drivers.map(driver => ({ car: driver.number, lane: driver.lane, ...driver.type })) });
+      write('race-start', { grid: drivers.map(driver => ({
+        car: driver.number, lane: driver.lane, control: driver.autopilot ? 'AI' : 'player', ...driver.type
+      })) });
     },
     time: () => time,
     advance(dt) {
