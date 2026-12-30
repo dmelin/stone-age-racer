@@ -243,3 +243,17 @@ The Speedster won all three races in 80.72 s, 79.36 s, and 85.63 s. The Heavy co
 The default game now seats the player in #88, the 7 mass / 5 handling / 3 speed Heavy, against the Standard and Speedster. The grid waits for the Start Race button or the first accelerator input. The player can complete all five laps even if an AI rival finishes earlier. The result shows the finishing place and time, and Reset stages a fresh race.
 
 The AI-only three-race series is still available at [the balance URL](http://127.0.0.1:5173/?balance=1), with the original rotating grids and camera controls.
+
+## 22 · AI obstacle and traffic decisions
+
+> ok, check the logs.. the AI is just awful at driving...
+
+> no, cant be a fix for that specific curve.. as the track might change, new tracks be added etc
+
+> the AI also needs to treat other cars as obstacles if they are infront of them and in their planned path.. if next to them - they can prioritize to push them
+
+The live race log showed the player finishing in 60.17 s while both rivals had three completed laps. Two boulders accounted for 194 logged AI contact events, including repeated scrapes. The planner had assumed an ideal starting position and a quicker lane change than the buggies could actually make.
+
+The shared planner now starts from the actual car position, checks a longer route using the buggy's real lane-change rate, and brakes according to the distance to an obstruction. A car that repeats contact backs out and commits to a clear lane long enough to get past. Forward traffic, including the player, affects the route and can cap the following car's speed. A suitable opponent alongside is a different case. A heavier buggy can choose a controlled nudge when the intended line is clear.
+
+The logged obstacle pair was used as a regression fixture. In nine controlled approaches, the old AI took 5.15 s to over 15 s through the test section and repeatedly hit rocks. The revised AI cleared all nine without a hit in 3.82–4.95 s. Moving the obstacle pair to three positions exercised the same planner, including one successful back-out. A separate traffic check confirmed that a rival passed a parked player car and that the Heavy moved toward a Speedster alongside.

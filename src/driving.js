@@ -173,20 +173,81 @@ const upcoming = new T.Vector3();
 const routeStart = new T.Vector3();
 const routeEnd = new T.Vector3();
 const trafficPoint = new T.Vector3();
+const routeOffset = new T.Vector3();
+const routeForward = new T.Vector3();
 const laneOptions = [-2.15, -1.05, 0, 1.05, 2.15];
 
+function laneChangeRate(rival) {
+  return 3.4 + (rival.type.handling - 5) * .55;
+}
+
+function getTraffic(rival, drivers, forward) {
+  const ahead = [];
+  let alongside = null;
+  for (const other of drivers) {
+    if (other === rival) continue;
+    const dx = other.root.position.x - rival.root.position.x;
+    const dz = other.root.position.z - rival.root.position.z;
+    const gap = dx * forward.x + dz * forward.z;
+    const across = dx * forward.z - dz * forward.x;
+    const width = rival.bumperRadius + other.bumperRadius;
+    if (gap > .85 && gap < 23 && Math.abs(across) < 6.5) {
+      ahead.push(other);
+    } else if (Math.abs(gap) <= .85 && Math.abs(across) > width * .78 && Math.abs(across) < width + .74) {
+      const yaw = other.root.rotation.y;
+      const aligned = -Math.sin(yaw) * forward.x - Math.cos(yaw) * forward.z;
+      const approach = other.velocity.dot(forward);
+      if (aligned > .73 && Math.abs(approach - rival.speed) < 3.4
+        && (!alongside || Math.abs(across) < Math.abs(alongside.across))) {
+        alongside = { other, across, width };
+      }
+    }
+  }
+  return { ahead, alongside };
+}
+
+function approachSpeed(rival, drivers) {
+  const yaw = rival.heading;
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+  let cap = rival.topSpeed;
+  for (const other of drivers) {
+    if (other === rival) continue;
+    const dx = other.root.position.x - rival.root.position.x, dz = other.root.position.z - rival.root.position.z;
+    const ahead = dx * fx + dz * fz;
+    const gap = ahead - rival.bumperOffset - other.bumperOffset - rival.bumperRadius - other.bumperRadius;
+    const side = dx * fz - dz * fx;
+    const lateralMotion = other.velocity.x * fz - other.velocity.z * fx;
+    const time = Math.max(0, ahead) / Math.max(5, rival.speed);
+    const halfWidth = rival.bumperRadius + other.bumperRadius + .12;
+    if (ahead <= .85 || ahead > 13 || Math.abs(side) >= halfWidth
+      || Math.abs(side + lateralMotion * Math.min(.38, time)) >= halfWidth) continue;
+    const otherSpeed = Math.max(0, other.velocity.x * fx + other.velocity.z * fz);
+    const room = Math.max(0, gap - .32 - otherSpeed * .22);
+    cap = Math.min(cap, Math.sqrt(otherSpeed ** 2 + 2 * 8.5 * room));
+  }
+  return cap;
+}
+
 function chooseRivalLine(rival, rocks, drivers) {
-  const searchRadius = 16;
+  const searchRadius = 25;
   const position = rival.root.position;
   const obstacles = rocks.filter(rock => rock.height >= blockingHeight
     && (rock.x - position.x) ** 2 + (rock.z - position.z) ** 2 < searchRadius ** 2);
-  const traffic = drivers.filter(other => other !== rival && other.autopilot
-    && T.MathUtils.euclideanModulo(other.distance - rival.distance, trackLength) < 14
-    && other.speed + .5 < Math.max(rival.speed, rival.topSpeed * .75));
+  trackPosition(rival.distance, rival.line, routeStart);
+  trackPosition(rival.distance + 1, rival.line, routeForward).sub(routeStart).normalize();
+  const { ahead: traffic, alongside } = getTraffic(rival, drivers, routeForward);
   const gateRoom = distanceToCheckpoint(rival.distance);
   const preferred = T.MathUtils.clamp(rival.lane + .32 * Math.sin(rival.routeLap * 2.4 + (rival.routeSeed ?? 0) + rival.lane), -2.13, 2.13);
   const options = [preferred, ...laneOptions];
-  if (gateRoom > 15) options.push(-3.32, -2.76, 2.76, 3.32);
+  if (gateRoom > 14) options.push(-3.32, -2.76, 2.76, 3.32);
+  const contest = alongside && !rival.hitRock && rival.speed > 5.2 && rival.inverseMass <= alongside.other.inverseMass * 1.1
+    ? T.MathUtils.clamp(rival.line + Math.sign(alongside.across) * .72, -2.04, 2.04) : null;
+  if (contest !== null) options.push(contest);
+  const planningSpeed = Math.max(4.5, rival.speed, rival.topSpeed * .44);
+  const lateralRate = laneChangeRate(rival);
+  const reach = rival.bumperRadius + rival.bumperOffset * .45;
+  trackPosition(rival.distance, rival.line, routeOffset);
+  routeOffset.subVectors(position, routeOffset);
   const halfAxle = Math.max(...rival.wheels.map(wheel => Math.abs(wheel.steer.position.x))) * rival.scale;
   let blockedLane = 0;
   if (rival.hitRock) {
@@ -205,15 +266,22 @@ function chooseRivalLine(rival, rocks, drivers) {
   let target = rival.lane;
   let hazard = 0;
   let trafficAhead = 0;
+  let chosenContest = false;
   for (const lane of options) {
     let risk = 0;
+    let blocked = 0;
     let tailgating = 0;
     let travel = 0;
-    trackPosition(rival.distance - .9, rival.line, routeStart);
-    for (let distance = 1; distance <= 13; distance += 2) {
-      const progress = T.MathUtils.clamp(distance / (1 + Math.abs(lane - rival.line) * 1.9), 0, 1);
-      const sampleLane = T.MathUtils.lerp(rival.line, lane, progress);
+    let safeSpeed = rival.topSpeed;
+    routeStart.copy(position);
+    for (let distance = 1; distance <= 21; distance += 2) {
+      const time = distance / planningSpeed;
+      const shift = lateralRate * time;
+      const gateAhead = gateRoom - distance;
+      const permittedLane = gateAhead > -2 && gateAhead < 5 ? T.MathUtils.clamp(lane, -1.9, 1.9) : lane;
+      const sampleLane = rival.line + T.MathUtils.clamp(permittedLane - rival.line, -shift, shift);
       trackPosition(rival.distance + distance, sampleLane, routeEnd);
+      routeEnd.addScaledVector(routeOffset, Math.exp(-1.3 * time));
       const dx = routeEnd.x - routeStart.x, dz = routeEnd.z - routeStart.z;
       const lengthSq = dx * dx + dz * dz;
       const offSandward = T.MathUtils.smoothstep(Math.abs(sampleLane) + halfAxle, halfWidth - .13, halfWidth + .13);
@@ -221,39 +289,61 @@ function chooseRivalLine(rival, rocks, drivers) {
       travel += Math.sqrt(lengthSq) / (1 - .10 * (offSandward + offRoadward));
       for (const rock of obstacles) {
         const x = rock.x - routeStart.x, z = rock.z - routeStart.z;
-        const t = T.MathUtils.clamp((x * dx + z * dz) / lengthSq, 0, 1);
-        const clearance = Math.hypot(x - dx * t, z - dz * t) - rock.radius - rival.bumperRadius;
-        const danger = Math.max(0, .51 - clearance);
-        risk = Math.max(risk, danger * (1.35 - distance / 24));
+        const t = T.MathUtils.clamp((x * dx + z * dz) / Math.max(lengthSq, .0001), 0, 1);
+        const clearance = Math.hypot(x - dx * t, z - dz * t) - rock.radius - reach;
+        const weight = 1.45 - distance / 25;
+        risk = Math.max(risk, Math.max(0, .46 - clearance) * weight);
+        blocked += Math.max(0, -clearance) * weight;
+        if (clearance < .25) {
+          const aheadOfCar = Math.max(0, distance - 2) + t * Math.min(distance, 2);
+          const passingSpeed = T.MathUtils.lerp(2.4, 9.5, T.MathUtils.smoothstep(clearance, -.15, .25));
+          // A distant rock influences the line now and speed when it enters braking range.
+          const brakingRoom = Math.max(0, aheadOfCar - 1.3);
+          safeSpeed = Math.min(safeSpeed, Math.sqrt(passingSpeed ** 2 + 2 * 11 * brakingRoom));
+        }
       }
       for (const other of traffic) {
-        const time = distance / Math.max(rival.speed, rival.topSpeed * .66);
-        trackPosition(other.distance + other.speed * time, other.line, trafficPoint);
-        trafficPoint.add(other.offset);
-        const spacing = routeEnd.distanceTo(trafficPoint);
-        tailgating = Math.max(tailgating, Math.max(0, 2.0 - spacing) * (1.25 - distance / 22));
+        if (other.autopilot && other.dizzy <= 0) {
+          trackPosition(other.distance + other.speed * time, other.line, trafficPoint).add(other.offset);
+        } else {
+          trafficPoint.copy(other.root.position).addScaledVector(other.velocity, Math.min(time, 1.35));
+        }
+        const pathLength = Math.sqrt(Math.max(lengthSq, .0001));
+        const diffX = trafficPoint.x - routeEnd.x, diffZ = trafficPoint.z - routeEnd.z;
+        const lateral = Math.abs(diffX * dz - diffZ * dx) / pathLength;
+        const along = (diffX * dx + diffZ * dz) / pathLength;
+        const width = rival.bumperRadius + other.bumperRadius + .18;
+        const longitudinal = width + rival.bumperOffset + other.bumperOffset + .40;
+        if (lateral < width && along > -1.0 && along < longitudinal + .8) {
+          const overlap = (1 - lateral / width) * Math.max(0, longitudinal + .8 - Math.abs(along));
+          tailgating = Math.max(tailgating, overlap * (1.3 - distance / 24));
+        }
       }
       routeStart.copy(routeEnd);
     }
     const recoveryRisk = rival.hitRock
       ? Math.max(0, rival.hitRock.radius + rival.bumperRadius + .32 - Math.abs(lane - blockedLane)) : 0;
-    const cost = travel * .87 + risk * 12 + recoveryRisk * 13 + tailgating * 3.1
-      + Math.abs(lane - preferred) * .25 + Math.abs(lane - rival.targetLine) * .20;
+    const canContest = lane === contest && blocked === 0 && risk < .22 && tailgating < .2;
+    const pressure = canContest ? Math.min(7, 2.8 + (alongside.other.inverseMass / rival.inverseMass - 1) * 1.4) : 0;
+    const cost = travel * .87 + risk * 12 + blocked * 21 + recoveryRisk * 13 + tailgating * 4.3
+      + Math.abs(lane - preferred) * .25 + Math.abs(lane - rival.targetLine) * .20 - pressure;
     if (cost < best) {
       best = cost;
       target = lane;
-      hazard = risk;
+      hazard = safeSpeed / rival.topSpeed;
       trafficAhead = tailgating;
+      chosenContest = canContest;
     }
   }
   if (Math.abs(target - rival.targetLine) > .65) {
     rival.report?.('line-change', {
       from: +rival.targetLine.toFixed(2), to: +target.toFixed(2),
-      reason: rival.hitRock ? 'rock-recovery' : Math.abs(target) > 2.3 ? 'sand-cut' : traffic.length ? 'traffic' : 'corner'
+      reason: rival.hitRock ? 'rock-recovery' : chosenContest ? 'side-pressure' : traffic.length ? 'traffic'
+        : Math.abs(target) > 2.3 ? 'sand-cut' : 'corner'
     });
   }
   rival.targetLine = target;
-  rival.rockPace = 1 - T.MathUtils.clamp(Math.max(hazard * .90, trafficAhead * .33), 0, .68);
+  rival.rockPace = Math.min(hazard, 1 - T.MathUtils.clamp(trafficAhead * .33, 0, .68));
 }
 
 function rivalDirection(rival, point, line = rival.line) {
@@ -276,6 +366,11 @@ export function resetRival(rival) {
   rival.line = rival.targetLine = rival.lane;
   rival.drift = 0;
   rival.hitRock = null;
+  rival.reverseFor = 0;
+  rival.reverseSpeed = 0;
+  rival.blockedContacts = 0;
+  rival.escapeLine = null;
+  rival.escapeRemaining = 0;
   rival.rockPace = 1;
   rival.scanIn = 0;
   trackPosition(rival.distance, rival.line, next);
@@ -290,13 +385,21 @@ export function driveRival(rival, rocks, dt, drivers = []) {
     rideOverRocks(rival, rocks, dt, 0, 0);
     return;
   }
+  if (rival.reverseFor > 0) {
+    backOut(rival, rocks, dt);
+    return;
+  }
+  rival.blockedContacts = Math.max(0, rival.blockedContacts - dt * 3);
   const handling = rival.type.handling - 5;
   rival.scanIn -= dt;
-  if (rival.scanIn <= 0) {
+  if (rival.escapeLine !== null) {
+    rival.targetLine = rival.escapeLine;
+    rival.rockPace = 1;
+  } else if (rival.scanIn <= 0) {
     chooseRivalLine(rival, rocks, drivers);
     rival.scanIn = .14 - .025 * handling;
   }
-  const lineStep = (3.4 + handling * .55) * dt;
+  const lineStep = laneChangeRate(rival) * dt;
   rival.line += T.MathUtils.clamp(rival.targetLine - rival.line, -lineStep, lineStep);
   rival.yawOffset += rival.yawRate * dt;
   rival.yawRate *= Math.exp(-1.35 * dt);
@@ -320,15 +423,22 @@ export function driveRival(rival, rocks, dt, drivers = []) {
   rival.drift = T.MathUtils.damp(rival.drift, drift, settled ? 4.6 : 8, dt);
   const alignment = .38 + .62 * Math.max(0, Math.cos(rival.yawOffset));
   const recovering = rival.hitRock && Math.abs(rival.line - rival.targetLine) > .3;
-  const targetSpeed = rival.topSpeed * .94 * (1 - corner) * alignment * rival.rockPace
+  const freeSpeed = rival.topSpeed * .98 * (1 - corner) * alignment * rival.rockPace
     * (recovering ? .29 : 1 - Math.abs(rival.drift) * .045);
-  const response = targetSpeed < rival.speed ? 3.5 + handling * .65 : 1.8;
+  const escapePace = rival.escapeLine !== null && Math.abs(rival.line - rival.escapeLine) > .27 ? 1.35 : Infinity;
+  const targetSpeed = Math.min(freeSpeed, approachSpeed(rival, drivers), escapePace);
+  const response = targetSpeed < rival.speed ? 3.8 + handling * .65 : 1.8;
   rival.speed = T.MathUtils.damp(rival.speed, targetSpeed, response, dt);
   const pace = rival.speed * groundSpeedFactor(rival);
   trackPosition(rival.distance - .40, rival.line, probe);
   trackPosition(rival.distance + .40, rival.line, ahead);
   const laneDistance = T.MathUtils.clamp(ahead.distanceTo(probe) / .80, .57, 1.55);
-  rival.distance += pace * dt / laneDistance;
+  const progress = pace * dt / laneDistance;
+  rival.distance += progress;
+  if (rival.escapeLine !== null) {
+    rival.escapeRemaining -= progress;
+    if (rival.escapeRemaining <= 0) rival.escapeLine = null;
+  }
   if (rival.distance >= trackLength) {
     rival.distance -= trackLength;
     rival.routeLap++;
@@ -354,6 +464,63 @@ export function driveRival(rival, rocks, dt, drivers = []) {
     if (wheel.front) wheel.steer.rotation.y = steering;
   }
   rideOverRocks(rival, rocks, dt, 0, rival.drift * -.075);
+}
+
+function backOut(rival, rocks, dt) {
+  rival.reverseFor = Math.max(0, rival.reverseFor - dt);
+  rival.reverseSpeed = T.MathUtils.damp(rival.reverseSpeed, 2.8, 8, dt);
+  trackPosition(rival.distance, rival.line, next);
+  rivalDirection(rival, next);
+  rival.velocity.copy(direction).multiplyScalar(-rival.reverseSpeed);
+  rival.root.position.addScaledVector(rival.velocity, dt);
+  rival.distance -= rival.reverseSpeed * dt;
+  trackPosition(rival.distance, rival.line, next);
+  aimRival(rival, next, dt);
+  rival.yawOffset *= Math.exp(-4.5 * dt);
+  rival.yawRate *= Math.exp(-5 * dt);
+  rival.drift = T.MathUtils.damp(rival.drift, 0, 9, dt);
+  rival.offset.subVectors(rival.root.position, next);
+  rival.offset.y = 0;
+  hitLargeRocks(rival, rocks);
+  for (const wheel of rival.wheels) {
+    wheel.spin.rotation.x += rival.reverseSpeed * dt / (wheel.radius * rival.scale);
+    if (wheel.front) wheel.steer.rotation.y = T.MathUtils.damp(wheel.steer.rotation.y, 0, 9, dt);
+  }
+  rideOverRocks(rival, rocks, dt, 0, 0);
+  if (rival.reverseFor === 0) {
+    rival.escapeLine = chooseEscapeLine(rival, rocks);
+    rival.escapeRemaining = 9;
+  }
+}
+
+function chooseEscapeLine(rival, rocks) {
+  const options = distanceToCheckpoint(rival.distance) > 12 ? [...laneOptions, -3.32, 3.32] : laneOptions;
+  const clearance = rival.bumperRadius + rival.bumperOffset * .42;
+  let bestCost = Infinity;
+  let best = rival.line;
+  for (const lane of options) {
+    let cost = Math.abs(lane - rival.line) * .28;
+    trackPosition(rival.distance, lane, routeStart);
+    for (let distance = 1.5; distance <= 10.5; distance += 1.5) {
+      trackPosition(rival.distance + distance, lane, routeEnd);
+      const dx = routeEnd.x - routeStart.x, dz = routeEnd.z - routeStart.z;
+      const length = dx * dx + dz * dz;
+      for (const rock of rocks) {
+        if (rock.height < blockingHeight) continue;
+        const x = rock.x - routeStart.x, z = rock.z - routeStart.z;
+        if (Math.abs(x) > 4 || Math.abs(z) > 4) continue;
+        const t = T.MathUtils.clamp((x * dx + z * dz) / Math.max(length, .0001), 0, 1);
+        const overlap = rock.radius + clearance + .23 - Math.hypot(x - dx * t, z - dz * t);
+        if (overlap > 0) cost += 20 * overlap;
+      }
+      routeStart.copy(routeEnd);
+    }
+    if (cost < bestCost) {
+      bestCost = cost;
+      best = lane;
+    }
+  }
+  return best;
 }
 
 const normal = new T.Vector3();
@@ -511,5 +678,11 @@ export function hitLargeRocks(driver, rocks) {
     driver.knock.set(0, 0, 0);
     driver.speed = Math.min(driver.speed, driver.velocity.length());
     driver.scanIn = 0;
+    if (driver.reverseFor === 0 && inward > .32 && ++driver.blockedContacts >= 4) {
+      driver.reverseFor = 1.25;
+      driver.reverseSpeed = 0;
+      driver.blockedContacts = 0;
+      driver.report?.('back-out', { x: +position.x.toFixed(2), z: +position.z.toFixed(2) });
+    }
   }
 }
