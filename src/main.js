@@ -1,15 +1,14 @@
 import * as T from 'three';
-import { randomFrom } from './buggy.js';
 import { makeArches, makeLapTracker, recordCrossing } from './checkpoints.js';
 import { bumpCars, driveRival, groundSpeedFactor, hitLargeRocks, makeDriver, maxSpeed, resetDriver, resetRival, rideOverRocks, steerPlayer } from './driving.js';
 import { makeGround } from './ground.js';
 import { containBuggy, makeTrack, startingYaw, trackPosition } from './track.js';
 import { makeFocus } from './focus.js';
+import { makeWheelSpray } from './wheel-spray.js';
 import './style.css';
 
 const buggyScale = .47;
 const gridDistance = -3.4;
-const random = randomFrom(23);
 const status = document.querySelector('#status');
 
 function start() {
@@ -43,6 +42,7 @@ function start() {
     { ...makeDriver(scene, '07', buggyScale, ['#438a8a', '#8fd3c4', '#386867']), lane: -1.85, start: gridDistance + 1.5, cruise: 11.9 },
     { ...makeDriver(scene, '42', buggyScale, ['#8c6b9f', '#c4a0d4', '#674967']), lane: 1.85, start: gridDistance + 1.8, cruise: 12.6 }
   ];
+  const spray = makeWheelSpray(scene, [buggy, ...rivals]);
   const entries = [buggy, ...rivals].map((driver, i) => ({
     driver, cells: document.querySelectorAll('.standings tbody tr')[i].cells, progress: null
   }));
@@ -64,24 +64,6 @@ function start() {
   marks.frustumCulled = false;
   scene.add(marks);
 
-  const dustCanvas = document.createElement('canvas');
-  dustCanvas.width = dustCanvas.height = 32;
-  const dustContext = dustCanvas.getContext('2d');
-  const puff = dustContext.createRadialGradient(16, 16, 0, 16, 16, 16);
-  puff.addColorStop(0, '#fff0d6ed');
-  puff.addColorStop(.4, '#fff0d6a0');
-  puff.addColorStop(1, '#fff0d600');
-  dustContext.fillStyle = puff;
-  dustContext.fillRect(0, 0, 32, 32);
-  const dustMap = new T.CanvasTexture(dustCanvas);
-  dustMap.colorSpace = T.SRGBColorSpace;
-  const dust = Array.from({ length: 60 }, () => {
-    const sprite = new T.Sprite(new T.SpriteMaterial({ map: dustMap, color: 0xd4ad77, depthWrite: false, transparent: true }));
-    sprite.visible = false;
-    scene.add(sprite);
-    return { sprite, life: 0, dx: 0, dz: 0 };
-  });
-
   const keyboard = new Set();
   const pointers = new Map();
   const controlKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'KeyR', 'KeyF']);
@@ -92,7 +74,6 @@ function start() {
   const meter = document.querySelector('#meter-fill');
   let blur = true;
   let markCursor = 0;
-  let dustCursor = 0;
   let distanceSinceMark = 0;
   let shownSpeed = -1;
   let accumulator = 0;
@@ -108,12 +89,8 @@ function start() {
     follow.copy(buggy.root.position);
     marks.count = 0;
     markCursor = 0;
-    dustCursor = 0;
     distanceSinceMark = 0;
-    for (const particle of dust) {
-      particle.life = 0;
-      particle.sprite.visible = false;
-    }
+    spray.reset();
   }
 
   function toggleFocus() {
@@ -161,6 +138,7 @@ function start() {
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
     focus.resize();
+    spray.resize(renderer);
   }
   window.addEventListener('resize', resize);
 
@@ -180,17 +158,6 @@ function start() {
       marks.setMatrixAt(markCursor, stamp.matrix);
       marks.count = Math.min(marks.count + 1, marks.instanceMatrix.count);
       markCursor = (markCursor + 1) % marks.instanceMatrix.count;
-      if (random() < (skidding ? .93 : .32)) {
-        const particle = dust[dustCursor];
-        dustCursor = (dustCursor + 1) % dust.length;
-        particle.life = 1;
-        particle.dx = (random() - .5) * 1.1 + velocity.x * .10;
-        particle.dz = (random() - .5) * 1.1 + velocity.z * .10;
-        particle.sprite.visible = true;
-        particle.sprite.scale.setScalar(.43 * buggyScale);
-        particle.sprite.material.opacity = .42;
-        particle.sprite.position.set(world.x, .23 * buggyScale, world.z);
-      }
     }
     marks.instanceMatrix.needsUpdate = true;
   }
@@ -218,17 +185,9 @@ function start() {
     }
     leaveTrail(velocity.length() * speedFactor, Math.abs(lateral), drifting, dt);
 
-    for (const particle of dust) {
-      if (particle.life <= 0) continue;
-      particle.life -= dt * 1.15;
-      const { sprite } = particle;
-      sprite.visible = particle.life > 0;
-      sprite.position.x += particle.dx * dt;
-      sprite.position.z += particle.dz * dt;
-      sprite.position.y += dt * .34;
-      sprite.scale.setScalar((.43 + (1 - particle.life) * 1.3) * buggyScale);
-      sprite.material.opacity = .42 * Math.max(0, particle.life) ** 2;
-    }
+    spray.emit(buggy, speedFactor, drifting, dt);
+    for (const rival of rivals) spray.emit(rival, 1, false, dt);
+    spray.step(dt);
   }
 
   let previous = performance.now();
@@ -240,6 +199,7 @@ function start() {
       step(1 / 120);
       accumulator -= 1 / 120;
     }
+    spray.upload();
     aim.copy(buggy.root.position).addScaledVector(velocity, .17 * speedFactor);
     follow.lerp(aim, 1 - Math.exp(-4.3 * dt));
     camera.position.copy(follow).add(cameraOffset);

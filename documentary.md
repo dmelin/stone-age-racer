@@ -124,3 +124,11 @@ Rebuilt each checkpoint from overlapping boulders of different shapes and sizes.
 Made steering respond sooner and increased how sharply the player buggy can turn, especially at medium speeds. The tires now pull the buggy's direction of travel toward its new heading on the same physics step. Normal cornering has more lateral grip, and braking is stronger so the driver can set up for tighter bends. The handbrake still releases grip for intentional drifts, and collision spins still carry through.
 
 In a fixed-input simulation starting at 36 km/h, holding the same turn for 0.6 seconds changed the buggy's heading by 103° instead of 48°, with the sideways slip angle falling from 13° to 7°. The check also covered reverse steering, braking, and straight-line speed.
+
+## 14 · Sand dust and dirt gravel
+
+> now, add particle spray behind each wheel, based on wheel size and ground its on.. more smoke from sand.. more gravel from dirt
+
+Added separate spray emitters to all four wheels on the player buggy and both rivals. Larger wheels throw more and larger particles. Sandy shoulders produce a thicker, longer-lived dust cloud. The dirt track throws more gravel, which follows an arc and bounces once it hits the ground. Speed and sideways slip increase the spray, and a wheel stops emitting when it lifts clear of the surface.
+
+The particles share one reusable render batch, replacing the older dust sprites. Rear tire marks still show on the ground.
