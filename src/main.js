@@ -1,14 +1,17 @@
 import * as T from 'three';
 import { makeArches, makeLapTracker, recordCrossing } from './checkpoints.js';
-import { bumpCars, driveRival, groundSpeedFactor, hitLargeRocks, makeDriver, maxSpeed, resetDriver, resetRival, rideOverRocks, steerPlayer } from './driving.js';
+import { bumpCars, driveRival, groundSpeedFactor, hitLargeRocks, makeDriver, resetDriver, resetRival, rideOverRocks, steerPlayer } from './driving.js';
 import { makeGround } from './ground.js';
 import { containBuggy, makeTrack, startingYaw, trackPosition } from './track.js';
 import { makeFocus } from './focus.js';
 import { makeWheelSpray } from './wheel-spray.js';
+import { vehicleTypes } from './vehicle-types.js';
 import './style.css';
 
 const buggyScale = .47;
-const gridDistance = -3.4;
+const gridDistance = -4.7;
+const rivalGridDistance = -2.0;
+const playerEnabled = false;
 const status = document.querySelector('#status');
 
 function start() {
@@ -37,14 +40,23 @@ function start() {
   const rocks = makeGround(scene);
   makeTrack(scene);
   rocks.push(...makeArches(scene));
-  const buggy = makeDriver(scene, '23', buggyScale);
+  const buggy = playerEnabled ? makeDriver(scene, '23', buggyScale) : null;
   const rivals = [
-    { ...makeDriver(scene, '07', buggyScale, ['#438a8a', '#8fd3c4', '#386867']), lane: -1.85, start: gridDistance + 1.5, cruise: 11.9 },
-    { ...makeDriver(scene, '42', buggyScale, ['#8c6b9f', '#c4a0d4', '#674967']), lane: 1.85, start: gridDistance + 1.8, cruise: 12.6 }
+    { ...makeDriver(scene, '18', buggyScale, ['#826744', '#ddc28a', '#796449']), lane: -1.85 },
+    { ...makeDriver(scene, '07', buggyScale, ['#438a8a', '#8fd3c4', '#386867'], vehicleTypes.speedster), lane: 0 },
+    { ...makeDriver(scene, '42', buggyScale, ['#8c6b9f', '#c4a0d4', '#674967'], vehicleTypes.heavy), lane: 1.85 }
   ];
-  const spray = makeWheelSpray(scene, [buggy, ...rivals]);
-  const entries = [buggy, ...rivals].map((driver, i) => ({
-    driver, cells: document.querySelectorAll('.standings tbody tr')[i].cells, progress: null
+  for (const rival of rivals) {
+    rival.start = rivalGridDistance;
+    rival.autopilot = true;
+  }
+  const drivers = buggy ? [buggy, ...rivals] : rivals;
+  document.querySelector('main').classList.toggle('spectating', !buggy);
+  document.querySelector('[data-racer="23"]').hidden = !buggy;
+  const raceRows = document.querySelectorAll('.standings tbody tr:not([hidden])');
+  const spray = makeWheelSpray(scene, drivers);
+  const entries = drivers.map((driver, i) => ({
+    driver, cells: raceRows[i].cells, progress: null
   }));
   const camera = new T.PerspectiveCamera(38, 1, .2, 100);
   const focus = makeFocus(renderer, camera);
@@ -52,7 +64,6 @@ function start() {
   const cameraOffset = new T.Vector3(8, 29, 17);
   const sunOffset = new T.Vector3(-6, 13, -5);
   const aim = new T.Vector3();
-  const velocity = buggy.velocity;
   const world = new T.Vector3();
 
   const stamp = new T.Object3D();
@@ -69,27 +80,33 @@ function start() {
   const controlKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'KeyR', 'KeyF']);
   const held = (...codes) => codes.some(code => keyboard.has(code) || [...pointers.values()].includes(code));
   const focusButton = document.querySelector('#focus');
+  const spectateButton = document.querySelector('#spectate');
+  spectateButton.hidden = Boolean(buggy);
   const focusText = document.querySelector('#focus-text');
   const speedText = document.querySelector('#speed');
   const meter = document.querySelector('#meter-fill');
   let blur = true;
   let markCursor = 0;
-  let distanceSinceMark = 0;
+  const trailDistances = new Map();
   let shownSpeed = -1;
   let accumulator = 0;
   let speedFactor = 1;
+  let watchedIndex = 0;
+  const watched = () => buggy ?? rivals[watchedIndex];
 
   function reset() {
-    resetDriver(buggy);
+    if (buggy) {
+      resetDriver(buggy);
+      trackPosition(gridDistance, 0, buggy.root.position);
+      buggy.root.rotation.y = startingYaw;
+    }
     for (const rival of rivals) resetRival(rival);
-    trackPosition(gridDistance, 0, buggy.root.position);
     for (const entry of entries) entry.progress = makeLapTracker(entry.driver.root.position);
     speedFactor = 1;
-    buggy.root.rotation.y = startingYaw;
-    follow.copy(buggy.root.position);
+    follow.copy(watched().root.position);
     marks.count = 0;
     markCursor = 0;
-    distanceSinceMark = 0;
+    trailDistances.clear();
     spray.reset();
   }
 
@@ -99,8 +116,20 @@ function start() {
     focusText.textContent = blur ? 'Tilt-shift on' : 'Tilt-shift off';
   }
 
+  function watchNext() {
+    watchedIndex = (watchedIndex + 1) % rivals.length;
+    spectateButton.textContent = 'Watching ' + entries[watchedIndex].cells[0].textContent;
+    follow.copy(watched().root.position);
+    shownSpeed = -1;
+  }
+
   window.addEventListener('keydown', event => {
-    if (!controlKeys.has(event.code) || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!buggy && event.code === 'KeyC') {
+      if (!event.repeat) watchNext();
+      return;
+    }
+    if (!controlKeys.has(event.code) || (!buggy && event.code !== 'KeyR' && event.code !== 'KeyF')) return;
     if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return;
     event.preventDefault();
     keyboard.add(event.code);
@@ -127,6 +156,7 @@ function start() {
     toggleFocus();
     if (event.detail) focusButton.blur();
   });
+  spectateButton.addEventListener('click', watchNext);
   document.querySelector('#reset').addEventListener('click', event => {
     reset();
     if (event.detail) event.currentTarget.blur();
@@ -142,17 +172,17 @@ function start() {
   }
   window.addEventListener('resize', resize);
 
-  function leaveTrail(speed, slip, drifting, dt) {
-    distanceSinceMark += speed * dt;
+  function leaveTrail(driver, speed, skidding, dt) {
+    const distanceSinceMark = (trailDistances.get(driver) ?? 0) + speed * dt;
+    trailDistances.set(driver, distanceSinceMark);
     if (speed < 2.2 || distanceSinceMark < .33) return;
     const length = Math.min(distanceSinceMark, .38);
-    distanceSinceMark = 0;
-    for (const wheel of buggy.wheels) {
+    trailDistances.set(driver, 0);
+    for (const wheel of driver.wheels) {
       if (wheel.front) continue;
       wheel.steer.getWorldPosition(world);
-      const skidding = drifting || slip > 1.3;
       stamp.position.set(world.x, .011, world.z);
-      stamp.rotation.y = buggy.root.rotation.y;
+      stamp.rotation.y = driver.root.rotation.y;
       stamp.scale.set((skidding ? .47 : .28) * buggyScale, 1, length + .08);
       stamp.updateMatrix();
       marks.setMatrixAt(markCursor, stamp.matrix);
@@ -163,30 +193,40 @@ function start() {
   }
 
   function step(dt) {
-    const input = Number(held('KeyW', 'ArrowUp')) - Number(held('KeyS', 'ArrowDown'));
-    const turn = Number(held('KeyA', 'ArrowLeft')) - Number(held('KeyD', 'ArrowRight'));
-    const drifting = held('Space');
-    const { longitudinal, lateral, turnResponse } = steerPlayer(buggy, input, turn, drifting, dt);
-    const position = buggy.root.position;
-    speedFactor = groundSpeedFactor(buggy);
-    position.addScaledVector(velocity, dt * speedFactor);
-    hitLargeRocks(buggy, rocks);
-    for (const rival of rivals) {
-      driveRival(rival, rocks, dt);
-      bumpCars(buggy, rival);
+    let handling;
+    let throttle = 0;
+    let drifting = false;
+    if (buggy) {
+      throttle = Number(held('KeyW', 'ArrowUp')) - Number(held('KeyS', 'ArrowDown'));
+      const turn = Number(held('KeyA', 'ArrowLeft')) - Number(held('KeyD', 'ArrowRight'));
+      drifting = held('Space');
+      handling = steerPlayer(buggy, throttle, turn, drifting, dt);
+      speedFactor = groundSpeedFactor(buggy);
+      buggy.root.position.addScaledVector(buggy.velocity, dt * speedFactor);
+      hitLargeRocks(buggy, rocks);
     }
-    bumpCars(rivals[0], rivals[1]);
-    containBuggy(position, velocity, 1.65 * buggyScale);
+    for (const rival of rivals) driveRival(rival, rocks, dt);
+    for (let i = 0; i < drivers.length; i++) {
+      for (let j = i + 1; j < drivers.length; j++) bumpCars(drivers[i], drivers[j]);
+    }
+    if (buggy) {
+      const { longitudinal, lateral, turnResponse } = handling;
+      containBuggy(buggy.root.position, buggy.velocity, 1.65 * buggyScale);
+      rideOverRocks(buggy, rocks, dt, throttle * turnResponse * .025, buggy.steering * turnResponse * (drifting ? -.073 : -.045));
+      for (const wheel of buggy.wheels) {
+        if (wheel.front) wheel.steer.rotation.y = buggy.steering * .52;
+        wheel.spin.rotation.x -= longitudinal * dt * speedFactor / (wheel.radius * buggyScale);
+      }
+      leaveTrail(buggy, buggy.velocity.length() * speedFactor, drifting || Math.abs(lateral) > 1.3, dt);
+      spray.emit(buggy, speedFactor, drifting, dt);
+    }
     for (const { driver, progress } of entries) recordCrossing(progress, driver.root.position);
-    rideOverRocks(buggy, rocks, dt, input * turnResponse * .025, buggy.steering * turnResponse * (drifting ? -.073 : -.045));
-    for (const wheel of buggy.wheels) {
-      if (wheel.front) wheel.steer.rotation.y = buggy.steering * .52;
-      wheel.spin.rotation.x -= longitudinal * dt * speedFactor / (wheel.radius * buggyScale);
+    for (const rival of rivals) {
+      const sliding = Math.abs(rival.drift) > .22;
+      if (sliding) leaveTrail(rival, rival.velocity.length(), true, dt);
+      else trailDistances.delete(rival);
+      spray.emit(rival, 1, sliding, dt);
     }
-    leaveTrail(velocity.length() * speedFactor, Math.abs(lateral), drifting, dt);
-
-    spray.emit(buggy, speedFactor, drifting, dt);
-    for (const rival of rivals) spray.emit(rival, 1, false, dt);
     spray.step(dt);
   }
 
@@ -200,7 +240,9 @@ function start() {
       accumulator -= 1 / 120;
     }
     spray.upload();
-    aim.copy(buggy.root.position).addScaledVector(velocity, .17 * speedFactor);
+    const cameraTarget = watched();
+    const cameraSpeedFactor = buggy ? speedFactor : 1;
+    aim.copy(cameraTarget.root.position).addScaledVector(cameraTarget.velocity, .17 * cameraSpeedFactor);
     follow.lerp(aim, 1 - Math.exp(-4.3 * dt));
     camera.position.copy(follow).add(cameraOffset);
     aim.copy(follow);
@@ -209,10 +251,10 @@ function start() {
     sun.target.position.copy(follow);
     sun.position.copy(follow).add(sunOffset);
 
-    const speed = Math.round(velocity.length() * speedFactor * 3.6);
+    const speed = Math.round(cameraTarget.velocity.length() * cameraSpeedFactor * 3.6);
     if (speed !== shownSpeed) {
       speedText.textContent = String(speed).padStart(2, '0');
-      meter.style.transform = 'scaleX(' + Math.min(1, speed / (maxSpeed * 3.6)) + ')';
+      meter.style.transform = 'scaleX(' + Math.min(1, speed / (cameraTarget.topSpeed * 3.6)) + ')';
       shownSpeed = speed;
     }
     for (const { cells, progress } of entries) {

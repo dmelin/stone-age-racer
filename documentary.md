@@ -132,3 +132,23 @@ In a fixed-input simulation starting at 36 km/h, holding the same turn for 0.6 s
 Added separate spray emitters to all four wheels on the player buggy and both rivals. Larger wheels throw more and larger particles. Sandy shoulders produce a thicker, longer-lived dust cloud. The dirt track throws more gravel, which follows an arc and bounces once it hits the ground. Speed and sideways slip increase the spray, and a wheel stops emitting when it lifts clear of the surface.
 
 The particles share one reusable render batch, replacing the older dust sprites. Rear tire marks still show on the ground.
+
+## 15 · Three vehicle profiles and an AI-only race
+
+> reduce the top speed slightly.. then use this current car as out baseline.. each vehicle has 3 attributes.. mass (used when pushing), handling and speed.. this vehicle has a score of 5 in each, a vehicle can have a total of 15. We need two more vehicles.. a faster and a heavier.. but they need to be balanced. Set it up so we have 3 AI racing each other and driving one of each type of vehicle (same model for now) and adjust values so the races are balanced but clearly different vehicles in speed, handling and pushing others (or be pushed) - basically - the speedster should have a hard time pushing the heavy
+
+> leave me out of the race while we balance
+
+> also have the AIs also drift, when suitable
+
+| Vehicle | Mass | Handling | Speed | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Standard | 5 | 5 | 5 | 15 |
+| Speedster | 3 | 4 | 8 | 15 |
+| Heavy | 7 | 6 | 2 | 15 |
+
+Lowered the Standard's top speed from 55.8 to 52.6 km/h. The Speedster gains speed on straights but gives up grip and pushing power. The Heavy is slower and turns in more cleanly, and its mass makes it harder to shove or spin. Each stat affects the driving model and the AI's pace or line choice. All three profiles still use the same buggy model.
+
+The balance session runs with three AI entrants and no player car. The camera defaults to watching the Standard. Click the watch button or press C to switch cars. The AI uses controlled slides on faster, tighter bends and settles the car when dodging rocks or recovering from contact. Slides leave tire marks and throw more spray.
+
+In the final AI-only simulation, rolling lap averages were 15.59 s for the Standard, 15.65 s for the Speedster, and 16.40 s for the Heavy. All three used corner drifts. In matched impacts, the Heavy transferred roughly 3.5 times as much speed to the Speedster as the Speedster transferred to the Heavy.

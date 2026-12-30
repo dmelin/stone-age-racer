@@ -17,15 +17,17 @@
         <h1>STONE AGE<br>RACER<span>.</span></h1>
       </div>
       <div class="race-panel">
+        <button id="spectate" class="button" type="button" title="Watch next car (C)">Watching 18 · Standard</button>
         <button id="focus" class="button" type="button" aria-pressed="true" title="Toggle depth of field (F)">
           <span class="lens-icon" aria-hidden="true"></span><span id="focus-text">Tilt-shift on</span>
         </button>
         <table class="standings" aria-label="Checkpoint and lap progress">
           <thead><tr><th scope="col">CAR</th><th scope="col">NEXT</th><th scope="col">LAPS</th></tr></thead>
           <tbody>
-            <tr data-racer="23"><th scope="row" aria-label="Car 23, you">23</th><td>1</td><td>0</td></tr>
-            <tr data-racer="07"><th scope="row" aria-label="Car 07">07</th><td>1</td><td>0</td></tr>
-            <tr data-racer="42"><th scope="row" aria-label="Car 42">42</th><td>1</td><td>0</td></tr>
+            <tr data-racer="23"><th scope="row">23 · You</th><td>1</td><td>0</td></tr>
+            <tr data-racer="18"><th scope="row">18 · Standard</th><td>1</td><td>0</td></tr>
+            <tr data-racer="07"><th scope="row">07 · Speedster</th><td>1</td><td>0</td></tr>
+            <tr data-racer="42"><th scope="row">42 · Heavy</th><td>1</td><td>0</td></tr>
           </tbody>
         </table>
       </div>
@@ -40,7 +42,7 @@
         <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> Drive</span>
         <span><kbd>Space</kbd> Drift</span>
       </div>
-      <button id="reset" class="button" type="button" title="Reset buggy (R)"><span aria-hidden="true">↺</span> Reset <kbd>R</kbd></button>
+      <button id="reset" class="button" type="button" title="Restart race (R)"><span aria-hidden="true">↺</span> Reset <kbd>R</kbd></button>
     </footer>
     <div class="touch" aria-label="Touch controls">
       <div><button data-drive="KeyA" aria-label="Steer left">←</button><button data-drive="KeyD" aria-label="Steer right">→</button></div>

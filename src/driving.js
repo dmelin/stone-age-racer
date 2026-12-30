@@ -1,37 +1,39 @@
 import * as T from 'three';
 import { makeBuggy } from './buggy.js';
 import { isOnTrack, trackLength, trackPosition } from './track.js';
+import { vehicleInverseMass, vehicleTopSpeed, vehicleTypes } from './vehicle-types.js';
 
 const bumperRadius = .77;
 const bumperOffset = .42;
 const inverseYawInertia = 2.8;
 const blockingHeight = .33;
-export const maxSpeed = 15.5;
 
 const playerForward = new T.Vector3();
 const playerRight = new T.Vector3();
 
 export function steerPlayer(driver, throttle, turn, drifting, dt) {
   const { root, velocity } = driver;
+  const handling = driver.type.handling - 5;
   const yaw = root.rotation.y;
   playerForward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
   playerRight.set(Math.cos(yaw), 0, -Math.sin(yaw));
   let forwardSpeed = velocity.dot(playerForward);
   const sidewaysSpeed = velocity.dot(playerRight);
 
-  driver.steering = T.MathUtils.damp(driver.steering, turn, 19, dt);
+  driver.steering = T.MathUtils.damp(driver.steering, turn, 19 + handling * 3, dt);
   if (throttle) {
     const braking = forwardSpeed * throttle < -.12;
-    forwardSpeed += throttle * (braking ? 21 : throttle > 0 ? 8.6 : 5.2) * dt;
+    forwardSpeed += throttle * (braking ? 21 + handling * 2 : throttle > 0 ? 8.6 : 5.2) * dt;
   }
   forwardSpeed *= Math.exp(-(drifting ? .73 : throttle ? .28 : 1.05) * dt);
-  forwardSpeed = T.MathUtils.clamp(forwardSpeed, -5.3, maxSpeed);
+  forwardSpeed = T.MathUtils.clamp(forwardSpeed, -5.3, driver.topSpeed);
 
   const speed = Math.abs(forwardSpeed);
   const turnResponse = T.MathUtils.smoothstep(speed, 0, 2.35);
   const roadRate = 2.85 + .48 * T.MathUtils.smoothstep(speed, 2, 6)
-    - .33 * T.MathUtils.smoothstep(speed, 9, maxSpeed);
-  const steeringRate = driver.steering * turnResponse * Math.sign(forwardSpeed) * (drifting ? 3.05 : roadRate);
+    - .33 * T.MathUtils.smoothstep(speed, 9, driver.topSpeed);
+  const handlingScale = 1 + handling * .09;
+  const steeringRate = driver.steering * turnResponse * Math.sign(forwardSpeed) * (drifting ? 3.05 : roadRate) * handlingScale;
   const heading = yaw + (steeringRate + driver.yawRate) * dt;
   const inSpin = Math.abs(driver.yawRate) > 1.4;
   root.rotation.y = heading;
@@ -41,19 +43,19 @@ export function steerPlayer(driver, throttle, turn, drifting, dt) {
   velocity.copy(playerForward).multiplyScalar(forwardSpeed).addScaledVector(playerRight, sidewaysSpeed);
   playerForward.set(-Math.sin(heading), 0, -Math.cos(heading));
   playerRight.set(Math.cos(heading), 0, -Math.sin(heading));
-  const grip = inSpin ? 2.1 : drifting ? 4.7 : 25;
+  const grip = inSpin ? 2.1 : drifting ? 4.7 + handling * .5 : 25 + handling * 4;
   const longitudinal = velocity.dot(playerForward);
   const lateral = velocity.dot(playerRight) * Math.exp(-grip * dt);
   velocity.copy(playerForward).multiplyScalar(longitudinal).addScaledVector(playerRight, lateral);
   return { longitudinal, lateral, turnResponse };
 }
 
-export function makeDriver(scene, number, scale, colors) {
+export function makeDriver(scene, number, scale, colors, type = vehicleTypes.standard) {
   const car = makeBuggy(number, colors);
   car.root.scale.setScalar(scale);
   scene.add(car.root);
   return {
-    ...car, scale,
+    ...car, scale, type, topSpeed: vehicleTopSpeed(type), inverseMass: vehicleInverseMass(type),
     velocity: new T.Vector3(),
     knock: new T.Vector3(),
     offset: new T.Vector3(),
@@ -195,7 +197,7 @@ function aimRival(rival, point) {
   const line = T.MathUtils.lerp(rival.line, rival.targetLine, .16);
   trackPosition(rival.distance + 1.25, line, ahead);
   direction.subVectors(ahead, point).normalize();
-  rival.root.rotation.y = Math.atan2(-direction.x, -direction.z) + rival.yawOffset;
+  rival.root.rotation.y = Math.atan2(-direction.x, -direction.z) + rival.yawOffset + rival.drift * .48;
 }
 
 export function resetRival(rival) {
@@ -203,6 +205,7 @@ export function resetRival(rival) {
   rival.speed = 0;
   rival.distance = rival.start;
   rival.line = rival.targetLine = rival.lane;
+  rival.drift = 0;
   rival.rockPace = 1;
   rival.scanIn = 0;
   trackPosition(rival.distance, rival.line, next);
@@ -211,12 +214,14 @@ export function resetRival(rival) {
 }
 
 export function driveRival(rival, rocks, dt) {
+  const handling = rival.type.handling - 5;
   rival.scanIn -= dt;
   if (rival.scanIn <= 0) {
     chooseRivalLine(rival, rocks);
-    rival.scanIn = .14;
+    rival.scanIn = .14 - .025 * handling;
   }
-  rival.line += T.MathUtils.clamp(rival.targetLine - rival.line, -3.4 * dt, 3.4 * dt);
+  const lineStep = (3.4 + handling * .55) * dt;
+  rival.line += T.MathUtils.clamp(rival.targetLine - rival.line, -lineStep, lineStep);
   rival.yawOffset += rival.yawRate * dt;
   rival.yawRate *= Math.exp(-1.35 * dt);
   if (Math.abs(rival.yawRate) < .75) {
@@ -228,26 +233,39 @@ export function driveRival(rival, rocks, dt) {
   trackPosition(rival.distance + 5, rival.line, probe);
   trackPosition(rival.distance + 9, rival.line, ahead);
   upcoming.subVectors(ahead, probe).normalize();
-  const corner = T.MathUtils.clamp((1 - direction.dot(upcoming)) * 1.9, 0, .40);
+  const bendDot = T.MathUtils.clamp(direction.dot(upcoming), -1, 1);
+  const bendAngle = Math.atan2(direction.z * upcoming.x - direction.x * upcoming.z, bendDot);
+  const corner = T.MathUtils.clamp((1 - bendDot) * (2.25 - handling * .95), 0, .49);
+  const settled = Math.abs(rival.yawRate) < .6 && Math.abs(rival.yawOffset) < .18
+    && rival.knock.lengthSq() < 1 && rival.rockPace > .90 && Math.abs(rival.targetLine - rival.line) < .48;
+  const drift = settled ? Math.sign(bendAngle)
+    * T.MathUtils.smoothstep(Math.abs(bendAngle), .22, .58)
+    * T.MathUtils.smoothstep(rival.speed, 6.8, 11.6) * (1 - handling * .09) : 0;
+  rival.drift = T.MathUtils.damp(rival.drift, drift, settled ? 4.6 : 8, dt);
   const alignment = .38 + .62 * Math.max(0, Math.cos(rival.yawOffset));
-  rival.speed = T.MathUtils.damp(rival.speed, rival.cruise * (1 - corner) * alignment * rival.rockPace, 1.8, dt);
+  const targetSpeed = rival.topSpeed * .94 * (1 - corner) * alignment * rival.rockPace * (1 - Math.abs(rival.drift) * .045);
+  const response = targetSpeed < rival.speed ? 3.5 + handling * .65 : 1.8;
+  rival.speed = T.MathUtils.damp(rival.speed, targetSpeed, response, dt);
   const pace = rival.speed * groundSpeedFactor(rival);
   rival.distance = (rival.distance + pace * dt) % trackLength;
   rival.offset.addScaledVector(rival.knock, dt).multiplyScalar(Math.exp(-.95 * dt));
   rival.knock.multiplyScalar(Math.exp(-2.2 * dt));
   trackPosition(rival.distance, rival.line, next);
   aimRival(rival, next);
+  const slide = T.MathUtils.clamp(rival.line - rival.drift * .32, -2.17, 2.17) - rival.line;
+  next.x += direction.z * slide;
+  next.z -= direction.x * slide;
   next.add(rival.offset);
   next.y = rival.root.position.y;
   rival.velocity.subVectors(next, rival.root.position).multiplyScalar(1 / dt);
   rival.root.position.copy(next);
   hitLargeRocks(rival, rocks);
-  const steering = T.MathUtils.clamp(direction.cross(upcoming).y, -.38, .38);
+  const steering = T.MathUtils.clamp(bendAngle - rival.drift * .76, -.43, .43);
   for (const wheel of rival.wheels) {
     wheel.spin.rotation.x -= pace * dt / (wheel.radius * rival.scale);
     if (wheel.front) wheel.steer.rotation.y = steering;
   }
-  rideOverRocks(rival, rocks, dt, 0, 0);
+  rideOverRocks(rival, rocks, dt, 0, rival.drift * -.075);
 }
 
 const normal = new T.Vector3();
@@ -261,13 +279,13 @@ function turnArm(arm, axis) {
 
 function applyImpact(driver, axis, strength, lever) {
   driver.velocity.addScaledVector(axis, strength);
-  if (driver.cruise) driver.knock.addScaledVector(axis, strength);
+  if (driver.autopilot) driver.knock.addScaledVector(axis, strength);
   driver.yawRate = T.MathUtils.clamp(driver.yawRate + lever * strength * inverseYawInertia, -9, 9);
 }
 
 function separate(driver, axis, distance) {
   driver.root.position.addScaledVector(axis, distance);
-  if (driver.cruise) driver.offset.addScaledVector(axis, distance);
+  if (driver.autopilot) driver.offset.addScaledVector(axis, distance);
 }
 
 // Two overlapping circles approximate the longer nose-to-tail footprint.
@@ -300,17 +318,18 @@ export function bumpCars(a, b) {
   const approachA = a.velocity.dot(normal);
   const approachB = b.velocity.dot(normal);
   const closing = approachA - approachB + a.yawRate * leverA - b.yawRate * leverB;
-  const penetration = (diameter - distance) * .5;
-  separate(a, normal, penetration);
-  separate(b, normal, -penetration);
+  const penetration = (diameter - distance) / (a.inverseMass + b.inverseMass);
+  separate(a, normal, penetration * a.inverseMass);
+  separate(b, normal, -penetration * b.inverseMass);
   if (closing >= 0) return;
 
   const pushA = Math.max(0, -approachA);
   const pushB = Math.max(0, approachB);
   // Give the car driving into the hit more weight along the contact normal.
-  const pushBias = .42 * (pushA - pushB) / Math.max(1, pushA + pushB);
-  const responseA = 1 - pushBias;
-  const responseB = 1 + pushBias;
+  const similarity = Math.min(a.inverseMass, b.inverseMass) / Math.max(a.inverseMass, b.inverseMass);
+  const pushBias = .42 * similarity * (pushA - pushB) / Math.max(1, pushA + pushB);
+  const responseA = (1 - pushBias) * a.inverseMass;
+  const responseB = (1 + pushBias) * b.inverseMass;
   const effectiveMass = responseA * (1 + inverseYawInertia * leverA ** 2)
     + responseB * (1 + inverseYawInertia * leverB ** 2);
   const impulse = Math.min(12, -closing * 1.05 / effectiveMass);
@@ -346,7 +365,7 @@ export function hitLargeRocks(driver, rocks) {
   if (closing >= 0) return;
   applyImpact(driver, normal, Math.min(22, -closing / (1 + inverseYawInertia * lever ** 2)), lever);
   driver.hopSpeed = Math.max(driver.hopSpeed, Math.min(1.1, -closing * .10));
-  if (driver.cruise) {
+  if (driver.autopilot) {
     // Pick a way around the obstacle even on a square hit.
     const side = Math.sign(lever) || Math.sign(driver.lane);
     driver.knock.x += Math.cos(yaw) * side * Math.min(3, -closing * .5);

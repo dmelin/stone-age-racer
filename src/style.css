@@ -54,6 +54,7 @@ h1 span { color: #ffaf52; }
   cursor: pointer;
 }
 .button:hover, .touch button:active { background: #533721; }
+.button[hidden], .spectating .hints, .spectating .touch { display: none; }
 .race-panel { display: grid; justify-items: end; gap: 8px; }
 .standings {
   border: 1px solid #fff3da48;
@@ -67,7 +68,8 @@ h1 span { color: #ffaf52; }
 }
 .standings th, .standings td { padding: 2px 6px; }
 .standings thead { color: #ffe2af; font-size: 9px; letter-spacing: .08em; }
-.standings tbody th { color: #ffaf52; }
+.standings tbody th { color: #ffaf52; text-align: left; }
+.standings [data-racer="18"] th { color: #ddc28a; }
 .standings [data-racer="07"] th { color: #8fd3c4; }
 .standings [data-racer="42"] th { color: #c4a0d4; }
 button:focus-visible { outline: 2px solid #ffaf52; outline-offset: 3px; }
@@ -94,6 +96,7 @@ kbd { font: 700 10px system-ui, sans-serif; display: inline-block; text-align: c
 }
 @media (pointer: coarse) {
   .dashboard { bottom: calc(86px + env(safe-area-inset-bottom)); }
+  .spectating .dashboard { bottom: calc(20px + env(safe-area-inset-bottom)); }
   .hints, .button kbd { display: none; }
   .touch { display: flex; justify-content: space-between; gap: 8px; left: 14px; right: 14px; bottom: calc(16px + env(safe-area-inset-bottom)); }
   .touch div { display: flex; gap: 5px; }
