@@ -1,0 +1,26 @@
+# Stone Age Racer documentary
+
+Keep this log with the project. For each change we keep, record the prompt or relevant excerpt, what shipped, and why. Include the entry in the same commit as the change.
+
+## 01 · The first drive
+
+### Prompts
+
+> ok, lets do a tiny silly game, again.. if you recall the various top down racing games from the 90s.. well.. I want to build one of those. But.. with Flintstone inspired vehicles, more modern graphics and mechanics.. with a micromachines feeling so narrow depth of field.. lets start with one vehicle.. on a flat ground - Im thinking that Three.js is a good "engine" for this and this.. is the reference
+
+The prompt included a two-view illustration of a stone-wheeled racer with a timber frame, bone struts, a spotted canopy, amber headlights, a stone spoiler, and number 23.
+
+> also, through out this project.. keep a small documentary,md updated in the root of the project.. on how we build this, what updates we do and why.. what prompts I used to achieve changes..
+
+> and every change that we keep, is committed to git@github.com:dmelin/stone-age-racer.git (just created that repo so its empty)
+
+### What we built and why
+
+- Built the number 23 buggy from Three.js meshes and hand-drawn canvas textures. The wheels, steering, and body can move independently, and we can revise the silhouette directly in code.
+- Started with a flat dirt field so steering and grip are easy to feel. Braking, reversing, and a handbrake drift give the prototype something to play with immediately. Dust and fresh tire marks show when the rear breaks loose.
+- Set a high, fixed-angle chase camera to keep the direction of travel readable. A depth-of-field pass follows the buggy and gives the field the shallow focus of a miniature. The toggle makes it easy to compare the two views.
+- Set up Vite for local iteration, keyboard and touch controls for driving, and Git so the changes and their prompts travel together.
+
+### Verification
+
+The production build passed. Chrome rendered the opening scene on desktop and a phone-sized viewport. The browser check exercised the tilt-shift toggle, acceleration, steering and drift inputs, reset, and touch acceleration.
