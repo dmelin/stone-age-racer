@@ -203,3 +203,19 @@ The balance session runs four five-lap races. A winner ends each race, and the n
 The first calibration run exposed a race with 19 stuns for the Speedster. The final run raised the inward-impact threshold to 5.4 m/s, added recovery grace, and increased the AI's planned clearance around rocks. No car exceeded five stuns in a race after that change. Across the four races, the Standard recorded 9 stuns, the Speedster 12, and the Heavy 17. All three used sand cuts, and the Heavy finished four laps in every race before a rival reached five.
 
 See [balance-results.json](balance-results.json) for the lap times, line changes, sand time, and rock-impact totals for each car.
+
+## 19 · Heavy stun resistance
+
+> ok, lets make the heavy harder to stun when it hits rocks, its heavy after all.. keep the 15 point budget and run another 4 AI-only races at 5 laps each, then compare wins, lap times and stuns
+
+Added 1.25 m/s of rock-stun resistance for each mass point above the Standard's mass score. The Heavy needs a 7.9 m/s inward impact to stun, compared with 5.4 m/s for the other two. The stun duration also uses the higher threshold, so a Heavy that takes a qualifying hit recovers sooner from the same impact. The Heavy still stops or slides when it hits the rock. Its scores remain 7 mass, 6 handling, and 2 speed.
+
+Reran the same four grids at five laps per race. Lap averages include each car's completed laps before the winner ended the race.
+
+| Vehicle | Wins before → after | Avg. lap before → after | Stuns before → after |
+| --- | ---: | ---: | ---: |
+| Standard | 2 → 2 | 16.76 → 16.53 s | 9 → 11 |
+| Speedster | 2 → 2 | 16.85 → 15.91 s | 12 → 8 |
+| Heavy | 0 → 0 | 18.05 → 17.45 s | 17 → 0 |
+
+The new winners were Speedster (74.10 s), Speedster (81.59 s), Standard (84.51 s), and Standard (84.32 s). The Heavy completed four laps each time. See the [previous run](balance-results.json) and the [Heavy resistance run](balance-results-heavy.json) for the full car-by-car results.

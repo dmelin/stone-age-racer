@@ -490,9 +490,10 @@ export function hitLargeRocks(driver, rocks) {
   driver.yawRate = T.MathUtils.clamp(driver.yawRate + lever * impact * 2.45, -7, 7);
   driver.hopSpeed = Math.min(driver.hopSpeed, 0);
   const sameRock = driver.lastStunRock === hitRock;
-  const stun = inward >= dizzyThreshold && !sameRock && driver.dizzy === 0 && driver.rockCooldown === 0;
+  const threshold = dizzyThreshold + Math.max(0, driver.type.mass - vehicleTypes.standard.mass) * 1.25;
+  const stun = inward >= threshold && !sameRock && driver.dizzy === 0 && driver.rockCooldown === 0;
   if (stun) {
-    driver.dizzy = Math.min(3, .40 + (inward - dizzyThreshold) * .33);
+    driver.dizzy = Math.min(3, .40 + (inward - threshold) * .33);
     driver.rockCooldown = driver.dizzy + 2.6;
     driver.lastStunRock = hitRock;
   }
