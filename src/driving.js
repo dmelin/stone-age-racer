@@ -72,6 +72,7 @@ export function makeDriver(scene, number, scale, colors, type = vehicleTypes.sta
     yawOffset: 0,
     hopSpeed: 0,
     airborne: false,
+    landingQueued: false,
     roadSupport: 0,
     lastJumpBump: null,
     rideVelocity: new T.Vector3(),
@@ -85,7 +86,8 @@ export function makeDriver(scene, number, scale, colors, type = vehicleTypes.sta
     lastLoggedRock: null,
     rockLogDelay: 0,
     wheels: car.wheels.map(wheel => ({
-      ...wheel, baseHeight: wheel.steer.position.y, lift: 0, springSpeed: 0, contact: null
+      ...wheel, baseHeight: wheel.steer.position.y, lift: 0, springSpeed: 0, contact: null,
+      compression: 0, compressionSpeed: 0, touchdownIn: -1, touchdownKick: 0
     }))
   };
 }
@@ -100,6 +102,7 @@ export function resetDriver(driver) {
   driver.yawOffset = 0;
   driver.hopSpeed = 0;
   driver.airborne = false;
+  driver.landingQueued = false;
   driver.roadSupport = 0;
   driver.lastJumpBump = null;
   driver.rideVelocity.set(0, 0, 0);
@@ -116,6 +119,8 @@ export function resetDriver(driver) {
   for (const wheel of driver.wheels) {
     wheel.lift = 0;
     wheel.springSpeed = 0;
+    wheel.compression = wheel.compressionSpeed = wheel.touchdownKick = 0;
+    wheel.touchdownIn = -1;
     wheel.contact = null;
     wheel.steer.position.y = wheel.baseHeight;
     wheel.spin.rotation.x = 0;
@@ -137,12 +142,18 @@ export function groundSpeedFactor(driver) {
 export function rideOverRocks(driver, rocks, dt, pitch, roll) {
   let heave = 0, pitchLift = 0, rollLift = 0;
   let roadHeight = 0, roadPitch = 0, roadRoll = 0;
+  let compression = 0, compressionPitch = 0, compressionRoll = 0;
+  let firstTouchHeight = -Infinity;
   let rockKick = 0;
   const speed = driver.velocity.length();
   const grounded = !driver.airborne;
   for (const wheel of driver.wheels) {
     wheel.steer.getWorldPosition(wheelPoint);
     wheel.surfaceHeight = roadHeightAt(wheelPoint.x, wheelPoint.z);
+    const tire = wheel.steer.position;
+    wheel.airTilt = (Math.sin(driver.body.rotation.z) * tire.x - Math.sin(driver.body.rotation.x) * tire.z) * .76;
+    wheel.touchHeight = wheel.surfaceHeight - wheel.airTilt * driver.scale;
+    firstTouchHeight = Math.max(firstTouchHeight, wheel.touchHeight);
     roadHeight += wheel.surfaceHeight;
     let bump = 0;
     let contact = null;
@@ -179,10 +190,14 @@ export function rideOverRocks(driver, rocks, dt, pitch, roll) {
   const verticalSpeed = (rockKick ? Math.max(driver.hopSpeed, rockKick) : driver.hopSpeed) - 11.5 * dt;
   const freeHeight = position.y + verticalSpeed * dt;
   const clearance = freeHeight - roadHeight;
+  if (!grounded && !driver.landingQueued && verticalSpeed < -1.15 && freeHeight <= firstTouchHeight + .006) {
+    queueTouchdown(driver, firstTouchHeight, -verticalSpeed);
+  }
   if (clearance > (grounded ? .0008 : 0)) {
     position.y = freeHeight;
     driver.hopSpeed = verticalSpeed;
     driver.airborne = true;
+    if (grounded) driver.landingQueued = false;
     if (grounded && !rockKick && verticalSpeed > .35) {
       const bump = roadBumpAt(position.x, position.z);
       if (bump && driver.lastJumpBump !== bump) {
@@ -192,7 +207,6 @@ export function rideOverRocks(driver, rocks, dt, pitch, roll) {
     }
   } else {
     position.y = roadHeight;
-    if (!grounded && verticalSpeed < -1.15) driver.heaveRate += Math.max(-2.9, verticalSpeed * .56);
     // Wheel contact imparts the rate of the rising surface. Gravity owns the free step.
     const supportSpeed = (roadHeight - driver.roadSupport) / dt;
     const steepFace = T.MathUtils.smoothstep(supportSpeed / Math.max(speed, .5), .37, .98);
@@ -205,13 +219,46 @@ export function rideOverRocks(driver, rocks, dt, pitch, roll) {
   driver.roadSupport = roadHeight;
   if (!driver.airborne && driver.lastJumpBump && !roadBumpAt(position.x, position.z)) driver.lastJumpBump = null;
   for (const wheel of driver.wheels) {
-    const rise = driver.airborne ? 0 : (wheel.surfaceHeight - roadHeight) / driver.scale;
+    stepTouchdownSpring(wheel, dt);
+    const rise = driver.airborne
+      ? Math.max(wheel.airTilt, (wheel.surfaceHeight - position.y) / driver.scale)
+      : (wheel.surfaceHeight - roadHeight) / driver.scale;
     wheel.steer.position.y = wheel.baseHeight + wheel.lift + rise;
-    roadPitch += (wheel.front ? 1 : -1) * rise;
-    roadRoll += Math.sign(wheel.steer.position.x) * rise;
+    const axle = wheel.front ? 1 : -1;
+    const side = Math.sign(wheel.steer.position.x);
+    roadPitch += axle * rise;
+    roadRoll += side * rise;
+    compression += wheel.compression;
+    compressionPitch += axle * wheel.compression;
+    compressionRoll += side * wheel.compression;
   }
   const jumpPitch = driver.airborne ? driver.hopSpeed * .052 : roadPitch * .19;
-  springChassis(driver, dt, heave * .23, pitch + pitchLift * .24 + jumpPitch, roll + rollLift * .24 + roadRoll * .19);
+  springChassis(driver, dt, (heave - compression) * .25,
+    pitch + pitchLift * .24 + jumpPitch - compressionPitch * .31,
+    roll + rollLift * .24 + (driver.airborne ? 0 : roadRoll * .19) - compressionRoll * .31);
+}
+
+function queueTouchdown(driver, firstHeight, downwardSpeed) {
+  driver.landingQueued = true;
+  const load = Math.min(7.6, downwardSpeed * .88 / driver.scale);
+  for (const wheel of driver.wheels) {
+    const delay = Math.min(.13, (firstHeight - wheel.touchHeight) / downwardSpeed);
+    wheel.touchdownIn = delay;
+    wheel.touchdownKick = load * (1 - 2.8 * delay);
+  }
+}
+
+function stepTouchdownSpring(wheel, dt) {
+  if (wheel.touchdownIn >= 0) {
+    wheel.touchdownIn -= dt;
+    if (wheel.touchdownIn <= 0) {
+      wheel.compressionSpeed += wheel.touchdownKick;
+      wheel.touchdownIn = -1;
+    }
+  }
+  // The shock returns through its neutral position once before damping out.
+  wheel.compressionSpeed += (-172 * wheel.compression - 13 * wheel.compressionSpeed) * dt;
+  wheel.compression += wheel.compressionSpeed * dt;
 }
 
 function springChassis(driver, dt, height, pitch, roll) {
@@ -231,7 +278,7 @@ function springChassis(driver, dt, height, pitch, roll) {
   driver.heaveRate += ((height - body.position.y) * 148 * stiffness - driver.heaveRate * 14) * dt;
   driver.pitchRate += ((pitchTarget - body.rotation.x) * 120 * stiffness - driver.pitchRate * 13.5) * dt;
   driver.rollRate += ((rollTarget - body.rotation.z) * 122 * stiffness - driver.rollRate * 12.5) * dt;
-  body.position.y = T.MathUtils.clamp(body.position.y + driver.heaveRate * dt, -.19, .45);
+  body.position.y = T.MathUtils.clamp(body.position.y + driver.heaveRate * dt, -.31, .45);
   body.rotation.x = T.MathUtils.clamp(body.rotation.x + driver.pitchRate * dt, -.38, .38);
   body.rotation.z = T.MathUtils.clamp(body.rotation.z + driver.rollRate * dt, -.40, .40);
 }

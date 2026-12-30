@@ -287,3 +287,11 @@ Replaced the takeoff markers with wheel contact and vertical momentum. Three.js 
 The chassis now rides on damped springs for pitch, roll, and bounce. Acceleration lifts the nose, braking dips it, cornering shifts the load outward, and side impacts and landings can set the body rocking. Each wheel follows the surface separately.
 
 Separated renderer initialization errors from scene setup errors so the WebGL message describes renderer startup failures. A fresh browser load reached the starting grid with no console errors. The production build and controlled suspension tests passed, and all three AI cars jumped during a complete five-lap race.
+
+## 25 · More suspension travel on landing
+
+> ok, can we make the suspension compress a bit more when they land? a little bounce and then settle.. especially if one wheel hits the ground first
+
+Gave each wheel a separate landing shock. The buggy's airborne pitch and roll, plus the surface height under each tire, determine which wheel touches first. That wheel compresses first and carries more of the impact, tipping the chassis toward the loaded corner. The other shocks follow as their wheels come down. The suspension rebounds briefly and then settles through damping.
+
+In a controlled tilted drop, the left rear compressed about 58 ms before the right front. A level drop compressed all four together. Both produced a visible rebound and then settled. The race physics still controls when the buggy leaves and returns to the ground.
