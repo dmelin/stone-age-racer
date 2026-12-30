@@ -74,3 +74,13 @@ Batched the fixed car parts by material to reduce draw calls with three cars on 
 Car contact now applies an impulse at the point of impact. A harder hit transfers more momentum, and an off-center hit also rotates the car around its center. AI rivals carry that rotation and sideways motion before recovering their driving line.
 
 Smaller rocks kick the wheel that hit them and launch the chassis, which falls back under gravity. Larger rocks stop or deflect a buggy depending on the angle. Tested mirrored rear-corner hits, centered contact, wheel-specific bounce, head-on and glancing rock hits, and AI laps on the populated course.
+
+## 08 · Calmer impacts and AI rock avoidance
+
+> the car with the most push force should bounce back as much as it does.. and not bounce so much off rocks either, its not bumper cars on a tivoli
+
+> the ai need to be better at avoiding big rocks
+
+Reduced rebound and weighted car contact toward the buggy carrying more speed into the hit. That buggy keeps more forward momentum, while the car it hits can still spin from a rear-quarter contact. Smaller rocks retain the wheel kick with a lower hop. Larger rocks remove the inward impact speed, leaving a glancing hit room to slide away.
+
+AI rivals now scan up to 13 m ahead, compare lines around larger rocks, and slow down if their best route is tight. The simulation checked that a rival moved around a rock placed directly on its normal line without contact and that both rivals still completed laps on the populated course.
