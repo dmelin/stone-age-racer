@@ -88,7 +88,7 @@ function faceTexture(draw, size = 256) {
   return texture;
 }
 
-function racingPaint() {
+function racingPaint(number) {
   return faceTexture((ctx, size) => {
     ctx.fillStyle = '#dbbd71';
     ctx.fillRect(size * .37, 0, size * .26, size);
@@ -100,18 +100,18 @@ function racingPaint() {
     ctx.strokeStyle = '#f2cd7a';
     ctx.lineWidth = 12;
     ctx.lineJoin = 'round';
-    ctx.strokeText('23', size * .5, size * .52);
-    ctx.fillText('23', size * .5, size * .52);
+    ctx.strokeText(number, size * .5, size * .52);
+    ctx.fillText(number, size * .5, size * .52);
   });
 }
 
-function canopy(parent) {
+function canopy(parent, colors) {
   const random = randomFrom(23);
   const texture = faceTexture((ctx, size) => {
     const dye = ctx.createLinearGradient(0, 0, size, size);
-    dye.addColorStop(0, '#db9139');
-    dye.addColorStop(.55, '#f4b65a');
-    dye.addColorStop(1, '#ac612c');
+    dye.addColorStop(0, colors[0]);
+    dye.addColorStop(.55, colors[1]);
+    dye.addColorStop(1, colors[2]);
     ctx.fillStyle = dye;
     ctx.fillRect(0, 0, size, size);
     const stain = (radius, color) => {
@@ -213,13 +213,12 @@ function wheel(parent, x, z, radius, width, front) {
   return { steer, spin, front, radius };
 }
 
-export function makeBuggy() {
+export function makeBuggy(number = '23', colors = ['#db9139', '#f4b65a', '#ac612c']) {
   const root = new T.Group();
   const body = new T.Group();
   root.add(body);
   const wheels = [];
-  const number = racingPaint();
-  const decal = material(0xffffff, { map: number, transparent: true, alphaTest: .4, polygonOffset: true, polygonOffsetFactor: -1 });
+  const decal = material(0xffffff, { map: racingPaint(number), transparent: true, alphaTest: .4, polygonOffset: true, polygonOffsetFactor: -1 });
   for (const side of [-1, 1]) {
     const x = side * .88;
     log(body, v(x, .71, -1.60), v(x, .78, 1.57), .22);
@@ -270,6 +269,6 @@ export function makeBuggy() {
     for (const sign of [-1, 1]) rod(wing, v(x - .095, .10, sign * .27), v(x + .095, .10, -sign * .27), .024, rope, 1, 6);
   }
 
-  canopy(body);
+  canopy(body, colors);
   return { root, body, wheels };
 }

@@ -78,6 +78,7 @@ export function makeGround(scene) {
   const grass = new T.InstancedMesh(blade, new T.MeshStandardMaterial({ roughness: .95, side: T.DoubleSide }), clusters.length * 38);
   const stones = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), new T.MeshStandardMaterial({ roughness: 1, flatShading: true }), clusters.length * 3);
   const palette = [0x788047, 0x878b53, 0xa2a35f, 0x676441, 0xc3aa65];
+  const rocks = [];
   clusters.forEach(([x, z], group) => {
     for (let i = 0; i < 38; i++) {
       const a = random() * 6.28, d = random() ** 2 * 1.24;
@@ -97,9 +98,11 @@ export function makeGround(scene) {
       pose.updateMatrix();
       stones.setMatrixAt(group * 3 + i, pose.matrix);
       stones.setColorAt(group * 3 + i, color.set(0x9b947e).multiplyScalar(.78 + random() * .35));
+      rocks.push({ x: pose.position.x, z: pose.position.z, radius: r * 1.16, height: r * 1.08 });
     }
   });
   stones.castShadow = stones.receiveShadow = true;
   grass.receiveShadow = true;
   scene.add(grass, stones);
+  return rocks;
 }

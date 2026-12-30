@@ -9,7 +9,8 @@ const loop = new T.CatmullRomCurve3([
 ].map(([x, z]) => new T.Vector3(x * loopScale, 0, z * loopScale)), true, 'centripetal');
 
 const sections = 320;
-const dirtRepeats = Math.round(loop.getLength() / 4.5);
+export const trackLength = loop.getLength();
+const dirtRepeats = Math.round(trackLength / 4.5);
 const samples = Array.from({ length: sections + 1 }, (_, i) => {
   const t = i / sections;
   const point = loop.getPointAt(t);
@@ -18,6 +19,27 @@ const samples = Array.from({ length: sections + 1 }, (_, i) => {
   return { point, outward, fence: point.clone().addScaledVector(outward, fenceOffset) };
 });
 export const startingYaw = Math.atan2(-loop.getTangentAt(0).x, -loop.getTangentAt(0).z);
+
+export function trackPosition(distance, lane, target) {
+  const index = T.MathUtils.euclideanModulo(distance, trackLength) / trackLength * sections;
+  const section = Math.floor(index);
+  const blend = index - section;
+  const a = samples[section], b = samples[section + 1];
+  return target.copy(a.point).addScaledVector(a.outward, lane)
+    .lerp(b.point, blend).addScaledVector(b.outward, lane * blend);
+}
+
+export function isOnTrack(x, z) {
+  for (let i = 0; i < sections; i++) {
+    const a = samples[i].point, b = samples[i + 1].point;
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const offsetX = x - a.x, offsetZ = z - a.z;
+    if (Math.abs(offsetX) > halfWidth + 1 || Math.abs(offsetZ) > halfWidth + 1) continue;
+    const t = T.MathUtils.clamp((offsetX * dx + offsetZ * dz) / (dx * dx + dz * dz), 0, 1);
+    if ((offsetX - t * dx) ** 2 + (offsetZ - t * dz) ** 2 <= halfWidth ** 2) return true;
+  }
+  return false;
+}
 
 // Bridge the outside of recessed bends so the fence never crosses itself.
 const ordered = samples.slice(0, -1).map(sample => sample.fence).sort((a, b) => a.x - b.x || a.z - b.z);

@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { makeBuggy, randomFrom } from './buggy.js';
+import { randomFrom } from './buggy.js';
+import { bumpCars, driveRival, groundSpeedFactor, makeDriver, resetDriver, resetRival, rideOverRocks } from './driving.js';
 import { makeGround } from './ground.js';
 import { containBuggy, makeTrack, startingYaw } from './track.js';
 import { makeFocus } from './focus.js';
@@ -33,11 +34,13 @@ function start() {
   sun.shadow.radius = 2.5;
   scene.add(sun, sun.target);
 
-  makeGround(scene);
+  const rocks = makeGround(scene);
   makeTrack(scene);
-  const buggy = makeBuggy();
-  buggy.root.scale.setScalar(buggyScale);
-  scene.add(buggy.root);
+  const buggy = makeDriver(scene, '23', buggyScale);
+  const rivals = [
+    { ...makeDriver(scene, '07', buggyScale, ['#438a8a', '#8fd3c4', '#386867']), lane: -1.85, start: 1.5, cruise: 11.9 },
+    { ...makeDriver(scene, '42', buggyScale, ['#8c6b9f', '#c4a0d4', '#674967']), lane: 1.85, start: 1.8, cruise: 12.6 }
+  ];
   const camera = new T.PerspectiveCamera(38, 1, .2, 100);
   const focus = makeFocus(renderer, camera);
   const follow = new T.Vector3();
@@ -45,7 +48,7 @@ function start() {
   const sunOffset = new T.Vector3(-6, 13, -5);
   const aim = new T.Vector3();
   const viewPoint = new T.Vector3();
-  const velocity = new T.Vector3();
+  const velocity = buggy.velocity;
   const forward = new T.Vector3();
   const right = new T.Vector3();
   const world = new T.Vector3();
@@ -93,18 +96,16 @@ function start() {
   let distanceSinceMark = 0;
   let shownSpeed = -1;
   let accumulator = 0;
+  let speedFactor = 1;
 
   function reset() {
-    velocity.set(0, 0, 0);
+    resetDriver(buggy);
+    for (const rival of rivals) resetRival(rival);
     buggy.root.position.set(0, 0, 0);
     yaw = startingYaw;
     steer = 0;
+    speedFactor = 1;
     buggy.root.rotation.y = yaw;
-    buggy.body.rotation.set(0, 0, 0);
-    for (const { spin, steer: joint } of buggy.wheels) {
-      spin.rotation.x = 0;
-      joint.rotation.y = 0;
-    }
     follow.set(0, 0, 0);
     marks.count = 0;
     markCursor = 0;
@@ -215,16 +216,21 @@ function start() {
     yaw += steer * rate * Math.sign(longitudinal) * (drifting ? 2.10 : 1.63) * dt;
 
     const position = buggy.root.position;
-    position.addScaledVector(velocity, dt);
-    containBuggy(position, velocity, 1.65 * buggyScale);
     buggy.root.rotation.y = yaw;
-    buggy.body.rotation.z = T.MathUtils.damp(buggy.body.rotation.z, steer * rate * (drifting ? -.073 : -.045), 7, dt);
-    buggy.body.rotation.x = T.MathUtils.damp(buggy.body.rotation.x, input * rate * .025, 5, dt);
+    speedFactor = groundSpeedFactor(buggy);
+    position.addScaledVector(velocity, dt * speedFactor);
+    for (const rival of rivals) {
+      driveRival(rival, rocks, dt);
+      bumpCars(buggy, rival);
+    }
+    bumpCars(rivals[0], rivals[1]);
+    containBuggy(position, velocity, 1.65 * buggyScale);
+    rideOverRocks(buggy, rocks, dt, input * rate * .025, steer * rate * (drifting ? -.073 : -.045));
     for (const wheel of buggy.wheels) {
       if (wheel.front) wheel.steer.rotation.y = steer * .41;
-      wheel.spin.rotation.x -= longitudinal * dt / (wheel.radius * buggyScale);
+      wheel.spin.rotation.x -= longitudinal * dt * speedFactor / (wheel.radius * buggyScale);
     }
-    leaveTrail(velocity.length(), Math.abs(lateral), drifting, dt);
+    leaveTrail(velocity.length() * speedFactor, Math.abs(lateral), drifting, dt);
 
     for (const particle of dust) {
       if (particle.life <= 0) continue;
@@ -248,7 +254,7 @@ function start() {
       step(1 / 120);
       accumulator -= 1 / 120;
     }
-    aim.copy(buggy.root.position).addScaledVector(velocity, .17);
+    aim.copy(buggy.root.position).addScaledVector(velocity, .17 * speedFactor);
     follow.lerp(aim, 1 - Math.exp(-4.3 * dt));
     camera.position.copy(follow).add(cameraOffset);
     aim.copy(follow);
@@ -257,7 +263,7 @@ function start() {
     sun.target.position.copy(follow);
     sun.position.copy(follow).add(sunOffset);
 
-    const speed = Math.round(velocity.length() * 3.6);
+    const speed = Math.round(velocity.length() * speedFactor * 3.6);
     if (speed !== shownSpeed) {
       speedText.textContent = String(speed).padStart(2, '0');
       meter.style.transform = 'scaleX(' + Math.min(1, speed / (maxSpeed * 3.6)) + ')';

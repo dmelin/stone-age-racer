@@ -46,3 +46,13 @@ Moved the chase camera more than twice as far back to show upcoming corners. Wid
 > lets make the track much longer, and the car smaller. Ratio track and car should be so we can fit 3 cars on the width of the track, with margin
 
 Extended the lap from about 86 m to 156 m while keeping the dirt surface 6.1 m wide. Reduced the buggy to 1.73 m at its widest point. Three would take up about 5.18 m, leaving 0.92 m of shared clearance. Scaled the wheel rotation, dirt effects, and fence clearance with the buggy. The fence follows the extended loop and the chase camera keeps its wide view.
+
+## 05 · Rivals, shoulder speed, and impacts
+
+> add 2 ai drivers, and have speed slow down 5% for each wheel not on the track, so max 20% decrease
+
+> and lets add some physics reactions, bumping into other cars, bounce over rocks, unevenly depending on what wheel hit the rock..
+
+Added two AI rivals with different canopy colors, numbers, and cruising speeds. They follow separate lines around the existing loop and slow into bends. All three cars lose 5% of their driving speed per wheel beyond the dirt shoulder, up to 20%. The penalty is calculated from wheel positions each step, so it clears as the wheels return to the dirt.
+
+Added contact between cars and a spring response at each wheel. A bump pushes the cars apart and knocks the AI off its line briefly. A rock under one wheel lifts that wheel and pitches or rolls the body according to the corner hit. The larger scattered rocks affect the suspension while fine pebbles remain surface detail.
