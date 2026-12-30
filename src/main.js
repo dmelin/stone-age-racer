@@ -1,8 +1,12 @@
 import * as T from 'three';
+import { makeArchVines } from './arch-vines.js';
 import { gateCount, makeArches, makeLapTracker, recordCrossing } from './checkpoints.js';
 import { makeDizzyMarkers } from './dizzy-markers.js';
 import { bumpCars, coastDizzy, driveRival, groundSpeedFactor, hitLargeRocks, makeDriver, resetDriver, resetRival, rideOverRocks, steerPlayer, updateRockRecovery } from './driving.js';
 import { makeGround } from './ground.js';
+import { makeFoliage, makeLeafDebris } from './foliage.js';
+import { makeDinosaur, makeDinoHabitat } from './dinosaur.js';
+import { makeParking } from './parking.js';
 import { makeRaceLog } from './race-log.js';
 import { makeRacePresentation } from './race-presentation.js';
 import { makeRoadBumps, roadMounds } from './road-bumps.js';
@@ -17,6 +21,7 @@ import './style.css';
 const buggyScale = .47;
 const playerEnabled = !new URLSearchParams(location.search).has('balance');
 const physicsStep = 1 / 120;
+const parkingGrace = 8.5;
 const status = document.querySelector('#status');
 
 function start(renderer) {
@@ -45,7 +50,14 @@ function start(renderer) {
   const rocks = makeGround(scene, tireTracks);
   makeTrack(scene, tireTracks, roadMounds);
   makeRoadBumps(scene);
-  rocks.push(...makeArches(scene));
+  const archSurfaces = [];
+  rocks.push(...makeArches(scene, surface => archSurfaces.push(surface)));
+  const leafDebris = makeLeafDebris(scene);
+  const habitat = makeDinoHabitat();
+  const foliage = makeFoliage(scene, leafDebris, habitat.foodPositions);
+  const dinosaur = makeDinosaur(scene, habitat, foliage.forage);
+  rocks.push(...dinosaur.colliders);
+  const vines = makeArchVines(scene, archSurfaces, leafDebris);
   const heavy = makeDriver(scene, '88', buggyScale, undefined, vehicleTypes.heavy);
   const buggy = playerEnabled ? heavy : null;
   const drivers = [
@@ -54,6 +66,7 @@ function start(renderer) {
     heavy
   ];
   const rivals = drivers.filter(driver => driver !== buggy);
+  const parking = makeParking(rocks, drivers);
   const raceLog = makeRaceLog();
   for (const driver of drivers) driver.report = (event, data) => raceLog.write(event, { car: driver.number, ...data });
   const presentation = makeRacePresentation(drivers);
@@ -96,9 +109,11 @@ function start(renderer) {
   let ready = false;
   const finishers = [];
   let intermission = 0;
+  let parkingTime = 0;
 
   function resetRace() {
     winner = null;
+    parkingTime = 0;
     ready = Boolean(buggy);
     finishers.length = 0;
     startButton.hidden = !ready;
@@ -122,6 +137,11 @@ function start(renderer) {
     follow.copy(watched().root.position);
     tireTracks.reset();
     spray.reset();
+    parking.reset();
+    foliage.reset();
+    dinosaur.reset();
+    vines.reset();
+    leafDebris.reset();
   }
 
   function restartSeries() {
@@ -143,7 +163,7 @@ function start(renderer) {
     if (buggy) {
       raceLog.write('car-finish', { car: entry.driver.number, place: finishers.length, seconds: +time.toFixed(3) });
       if (entry.driver !== buggy) {
-        raceStatus.textContent = 'Keep racing · ' + lapsPerRace + ' laps';
+        if (!winner) raceStatus.textContent = 'Keep racing · ' + lapsPerRace + ' laps';
         return;
       }
     }
@@ -239,23 +259,39 @@ function start(renderer) {
 
   function step(dt) {
     presentation.capture();
-    if (ready) return;
-    if (winner) {
-      spray.step(dt);
-      if (!buggy && raceNumber < racesPerSeries && (intermission -= dt) <= 0) {
+    dinosaur.step(drivers, dt);
+    if (ready) {
+      foliage.step(drivers, dt);
+      return;
+    }
+    const contactFade = Math.exp(-22 * dt);
+    for (const driver of drivers) driver.contactOffset.multiplyScalar(contactFade);
+    if (winner && !buggy) {
+      parkingTime += dt;
+      parking.step(winner, dt);
+      if (raceNumber < racesPerSeries && (intermission -= dt) <= 0
+        && (parking.isParked(winner) || parkingTime >= parkingGrace)) {
         raceNumber++;
         resetRace();
       }
-      return;
+    } else {
+      raceStep(dt);
     }
+    for (const driver of drivers) tireTracks.record(driver);
+    spray.step(dt);
+    foliage.step(drivers, dt);
+    vines.step(drivers, dt);
+    leafDebris.step(dt);
+  }
+
+  function raceStep(dt) {
     raceLog.advance(dt);
-    const contactFade = Math.exp(-22 * dt);
-    for (const driver of drivers) driver.contactOffset.multiplyScalar(contactFade);
     let handling;
     let throttle = 0;
     let drifting = false;
-    if (buggy) updateRockRecovery(buggy, dt);
-    if (buggy && !coastDizzy(buggy, rocks, dt)) {
+    const playerRacing = buggy && !winner;
+    if (playerRacing) updateRockRecovery(buggy, dt);
+    if (playerRacing && !coastDizzy(buggy, rocks, dt)) {
       throttle = Number(held('KeyW', 'ArrowUp')) - Number(held('KeyS', 'ArrowDown'));
       const turn = Number(held('KeyA', 'ArrowLeft')) - Number(held('KeyD', 'ArrowRight'));
       drifting = held('Space');
@@ -264,11 +300,14 @@ function start(renderer) {
       buggy.root.position.addScaledVector(buggy.velocity, dt * speedFactor);
       hitLargeRocks(buggy, rocks);
     }
-    for (const rival of rivals) driveRival(rival, rocks, dt, drivers);
+    for (const { driver, finished } of entries) {
+      if (finished) parking.step(driver, dt);
+      else if (driver !== buggy) driveRival(driver, rocks, dt, drivers);
+    }
     for (let i = 0; i < drivers.length; i++) {
       for (let j = i + 1; j < drivers.length; j++) bumpCars(drivers[i], drivers[j]);
     }
-    if (buggy) containBuggy(buggy.root.position, buggy.velocity, 1.65 * buggyScale);
+    if (playerRacing) containBuggy(buggy.root.position, buggy.velocity, 1.65 * buggyScale);
     if (handling && buggy.dizzy === 0) {
       const { longitudinal, turnResponse } = handling;
       rideOverRocks(buggy, rocks, dt, throttle * turnResponse * .025, buggy.steering * turnResponse * (drifting ? -.073 : -.045));
@@ -277,7 +316,7 @@ function start(renderer) {
         wheel.spin.rotation.x -= longitudinal * dt * speedFactor / (wheel.radius * buggyScale);
       }
       spray.emit(buggy, speedFactor, drifting, dt);
-    } else if (buggy) {
+    } else if (playerRacing) {
       rideOverRocks(buggy, rocks, dt, 0, 0);
       spray.emit(buggy, 1, false, dt);
     }
@@ -299,7 +338,7 @@ function start(renderer) {
       }
       if (progress.laps >= lapsPerRace) {
         finishRace(entry);
-        if (winner) break;
+        if (!buggy) break;
       }
     }
     raceLog.sample(entries);
@@ -307,8 +346,6 @@ function start(renderer) {
       const sliding = Math.abs(rival.drift) > .22;
       spray.emit(rival, 1, sliding, dt);
     }
-    for (const driver of drivers) tireTracks.record(driver);
-    spray.step(dt);
   }
 
   let previous = performance.now();
@@ -349,6 +386,7 @@ function start(renderer) {
       if (cells[2].textContent !== laps) cells[2].textContent = laps;
     }
     try {
+      dinosaur.render();
       focus.draw(scene, blur);
     } finally {
       presentation.restore();

@@ -41,6 +41,21 @@ export function isOnTrack(x, z) {
   return false;
 }
 
+export function isInfield(x, z, clearance = 0) {
+  const radius = halfWidth + clearance;
+  let inside = false;
+  for (let i = 0; i < sections; i++) {
+    const a = samples[i].point, b = samples[i + 1].point;
+    const dx = b.x - a.x, dz = b.z - a.z;
+    if ((a.z > z) !== (b.z > z) && x < a.x + dx * (z - a.z) / dz) inside = !inside;
+    const ax = x - a.x, az = z - a.z;
+    if (Math.abs(ax) > radius + 1 || Math.abs(az) > radius + 1) continue;
+    const t = T.MathUtils.clamp((ax * dx + az * dz) / (dx * dx + dz * dz), 0, 1);
+    if ((ax - t * dx) ** 2 + (az - t * dz) ** 2 <= radius ** 2) return false;
+  }
+  return inside;
+}
+
 // Bridge the outside of recessed bends so the fence never crosses itself.
 const ordered = samples.slice(0, -1).map(sample => sample.fence).sort((a, b) => a.x - b.x || a.z - b.z);
 function hullSide(points) {

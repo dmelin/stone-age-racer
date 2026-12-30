@@ -172,7 +172,7 @@ function groundNumber(number) {
   return new T.MeshStandardMaterial({ map: texture, transparent: true, depthWrite: false, roughness: 1 });
 }
 
-export function makeArches(scene) {
+export function makeArches(scene, onArch) {
   const stone = new T.MeshStandardMaterial({
     vertexColors: true, roughness: .96, map: stoneGrain(true), bumpMap: stoneGrain(), bumpScale: .085
   });
@@ -196,6 +196,7 @@ export function makeArches(scene) {
       });
     }
     scene.add(arch);
+    onArch?.({ arch, center, forward, right });
   });
   return footings;
 }

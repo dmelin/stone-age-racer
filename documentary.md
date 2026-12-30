@@ -305,3 +305,33 @@ The downloaded race showed several passing targets flipping sides while the play
 The AI now spends its available road speed on both forward travel and the turn into a new line. Its heading follows that arc, and the planner gives an in-progress pass more weight before changing sides. If a car stops too close to turn around a stationary blocker, it waits briefly, checks behind, and backs up to create room. Race samples now include heading, forward speed, and sideways speed.
 
 Verified three passes around a parked car. A moving rival steered around directly. Both close starts backed out once, turned around the blocker, and cleared it without moving the parked buggy.
+
+## 27 · Reactive prehistoric foliage
+
+> great! now\.. foliage.. some dino era proper plants.. and maybe wines on the arcs? some wines hanging and reacting to passing cars..
+>
+> foliage wont block cars, but should react to them... maybe even get torn apart if speed is high
+
+Fern, cycad and horsetail groves bend in the wake of a buggy. A faster brush strips leaflets and scatters debris. Vines hang from the actual boulder surfaces, sway when a buggy passes beneath and can lose their loose ends. These effects leave the cars' motion alone.
+
+## 28 · Parking after the fifth lap
+
+> ai cars that are done with the race.. have them drive off the track and park outside the track - each of them finds a "free" spot to park at
+>
+> when the player car finishes the 5 laps, Ai takes over and parks it the same way
+
+Finishers choose an off-road pull-off, reserve a space and brake to a stop. The same controller parks the player buggy after its final lap. Routes account for rocks, nearby cars and reserved spaces. In a simulation, all three drivers finished parking in separate off-road spots.
+
+## 29 · An infield grazer
+
+> next .. we need this guy added.. he walks INSIDE of the track - NEVER enters the track.. it needs to look like the reference, can be smoother and not that exact low poly.. if a car runs into it, its like running into a rock.. the dino does not notice and does not care. The dino never tramples a car that went off road. Plants it eats grows back after 30 seconds or so. The dino walks to a nearby plant when it decides it is hungry
+>
+> iterate over your design enough times so it looks like the reference and not a .. papier mache from kindergarten
+>
+> it looks a bit like a balloon animal.. edges between limbs and body needs to be fixed, and it needs rigging
+>
+> its an animal, not a brick.. it needs to move and bend organicly.. it has a spine.. not a 40m cane
+
+The first pass used separate limb meshes. The shoulders, hips, shins and feet now share one skin bound to a 15-bone rig. The chest and pelvis flex separately during steps and turns. The legs solve for ground-relative ankle targets, and the shorter neck and tail follow the body's motion with a delay along their length. The neck lowers gradually for grazing and the jaw hinges when chewing.
+
+The grazer picks reachable ferns from a navigation grid inset from the dirt by 3.65 metres for body and tail clearance. It routes around occupied ground and can wait when a car blocks its way. Its torso works as a moving set of solid rock contacts for the existing car physics. Simulated 95 seconds of movement and feeding. The grazer stayed inside the clearance boundary, and the first fern returned 30 seconds after being eaten.
