@@ -37,10 +37,11 @@ function sandTexture() {
   return tex;
 }
 
-export function makeGround(scene) {
+export function makeGround(scene, tireTracks) {
   const sand = new T.Mesh(new T.PlaneGeometry(126, 126), new T.MeshStandardMaterial({ map: sandTexture(), roughness: 1 }));
   sand.rotation.x = -Math.PI / 2;
   sand.receiveShadow = true;
+  tireTracks?.apply(sand.material, true);
   scene.add(sand);
 
   const pose = new T.Object3D();

@@ -152,3 +152,15 @@ Lowered the Standard's top speed from 55.8 to 52.6 km/h. The Speedster gains spe
 The balance session runs with three AI entrants and no player car. The camera defaults to watching the Standard. Click the watch button or press C to switch cars. The AI uses controlled slides on faster, tighter bends and settles the car when dodging rocks or recovering from contact. Slides leave tire marks and throw more spray.
 
 In the final AI-only simulation, rolling lap averages were 15.59 s for the Standard, 15.65 s for the Speedster, and 16.40 s for the Heavy. All three used corner drifts. In matched impacts, the Heavy transferred roughly 3.5 times as much speed to the Speedster as the Speedster transferred to the Heavy.
+
+## 16 · Persistent wheel marks and rock-impact recovery
+
+> ok, lets add proper tracks in the ground.. I suggest a texture that updates and works as a filter, differently for sand than dirt.. so tracks are persistent as they drive, slide, collide etc?
+
+> when a car collides with a big rock, have it come to a stop after it aligns based on collision angle and speed.. remove the bounce but allow it to slide to the side/rotate.. instead - add a dizzy effect on the driver based on how hard the impact was, the effect is  swirly thing spinning above the vehicle - max 3 seconds.. during this - the driver cant drive
+
+> tracks are too sharp.. like pencil lines.. they need to be much softer
+
+Wheel movement now writes into a persistent ground texture. The sand picks up feathered ruts and light edges, while the dirt shows deeper scuffs, especially when tires move sideways. Airborne wheels leave no marks. Tracks build up as the cars race and clear when the race resets.
+
+Larger rocks absorb the inward speed of a hit. The remaining sideways motion and rotation settle into a stop. A yellow swirl spins above a dizzy driver while steering and acceleration are disabled. The duration scales with impact speed and caps at three seconds. AI rivals check for a way around the rock before getting back up to speed. Smaller rocks retain their suspension kick.

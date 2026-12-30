@@ -1,10 +1,12 @@
 import * as T from 'three';
 import { makeArches, makeLapTracker, recordCrossing } from './checkpoints.js';
-import { bumpCars, driveRival, groundSpeedFactor, hitLargeRocks, makeDriver, resetDriver, resetRival, rideOverRocks, steerPlayer } from './driving.js';
+import { makeDizzyMarkers } from './dizzy-markers.js';
+import { bumpCars, coastDizzy, driveRival, groundSpeedFactor, hitLargeRocks, makeDriver, resetDriver, resetRival, rideOverRocks, steerPlayer } from './driving.js';
 import { makeGround } from './ground.js';
 import { containBuggy, makeTrack, startingYaw, trackPosition } from './track.js';
 import { makeFocus } from './focus.js';
 import { makeWheelSpray } from './wheel-spray.js';
+import { makeTireTracks } from './tire-tracks.js';
 import { vehicleTypes } from './vehicle-types.js';
 import './style.css';
 
@@ -37,8 +39,9 @@ function start() {
   sun.shadow.radius = 2.5;
   scene.add(sun, sun.target);
 
-  const rocks = makeGround(scene);
-  makeTrack(scene);
+  const tireTracks = makeTireTracks(renderer);
+  const rocks = makeGround(scene, tireTracks);
+  makeTrack(scene, tireTracks);
   rocks.push(...makeArches(scene));
   const buggy = playerEnabled ? makeDriver(scene, '23', buggyScale) : null;
   const rivals = [
@@ -55,6 +58,7 @@ function start() {
   document.querySelector('[data-racer="23"]').hidden = !buggy;
   const raceRows = document.querySelectorAll('.standings tbody tr:not([hidden])');
   const spray = makeWheelSpray(scene, drivers);
+  const updateDizzyMarkers = makeDizzyMarkers(scene, drivers);
   const entries = drivers.map((driver, i) => ({
     driver, cells: raceRows[i].cells, progress: null
   }));
@@ -64,16 +68,6 @@ function start() {
   const cameraOffset = new T.Vector3(8, 29, 17);
   const sunOffset = new T.Vector3(-6, 13, -5);
   const aim = new T.Vector3();
-  const world = new T.Vector3();
-
-  const stamp = new T.Object3D();
-  const markGeometry = new T.PlaneGeometry(1, 1);
-  markGeometry.rotateX(-Math.PI / 2);
-  const marks = new T.InstancedMesh(markGeometry, new T.MeshBasicMaterial({
-    color: 0x735136, transparent: true, opacity: .14, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1
-  }), 700);
-  marks.frustumCulled = false;
-  scene.add(marks);
 
   const keyboard = new Set();
   const pointers = new Map();
@@ -86,8 +80,6 @@ function start() {
   const speedText = document.querySelector('#speed');
   const meter = document.querySelector('#meter-fill');
   let blur = true;
-  let markCursor = 0;
-  const trailDistances = new Map();
   let shownSpeed = -1;
   let accumulator = 0;
   let speedFactor = 1;
@@ -104,9 +96,7 @@ function start() {
     for (const entry of entries) entry.progress = makeLapTracker(entry.driver.root.position);
     speedFactor = 1;
     follow.copy(watched().root.position);
-    marks.count = 0;
-    markCursor = 0;
-    trailDistances.clear();
+    tireTracks.reset();
     spray.reset();
   }
 
@@ -172,31 +162,11 @@ function start() {
   }
   window.addEventListener('resize', resize);
 
-  function leaveTrail(driver, speed, skidding, dt) {
-    const distanceSinceMark = (trailDistances.get(driver) ?? 0) + speed * dt;
-    trailDistances.set(driver, distanceSinceMark);
-    if (speed < 2.2 || distanceSinceMark < .33) return;
-    const length = Math.min(distanceSinceMark, .38);
-    trailDistances.set(driver, 0);
-    for (const wheel of driver.wheels) {
-      if (wheel.front) continue;
-      wheel.steer.getWorldPosition(world);
-      stamp.position.set(world.x, .011, world.z);
-      stamp.rotation.y = driver.root.rotation.y;
-      stamp.scale.set((skidding ? .47 : .28) * buggyScale, 1, length + .08);
-      stamp.updateMatrix();
-      marks.setMatrixAt(markCursor, stamp.matrix);
-      marks.count = Math.min(marks.count + 1, marks.instanceMatrix.count);
-      markCursor = (markCursor + 1) % marks.instanceMatrix.count;
-    }
-    marks.instanceMatrix.needsUpdate = true;
-  }
-
   function step(dt) {
     let handling;
     let throttle = 0;
     let drifting = false;
-    if (buggy) {
+    if (buggy && !coastDizzy(buggy, rocks, dt)) {
       throttle = Number(held('KeyW', 'ArrowUp')) - Number(held('KeyS', 'ArrowDown'));
       const turn = Number(held('KeyA', 'ArrowLeft')) - Number(held('KeyD', 'ArrowRight'));
       drifting = held('Space');
@@ -209,24 +179,25 @@ function start() {
     for (let i = 0; i < drivers.length; i++) {
       for (let j = i + 1; j < drivers.length; j++) bumpCars(drivers[i], drivers[j]);
     }
-    if (buggy) {
-      const { longitudinal, lateral, turnResponse } = handling;
-      containBuggy(buggy.root.position, buggy.velocity, 1.65 * buggyScale);
+    if (buggy) containBuggy(buggy.root.position, buggy.velocity, 1.65 * buggyScale);
+    if (handling && buggy.dizzy === 0) {
+      const { longitudinal, turnResponse } = handling;
       rideOverRocks(buggy, rocks, dt, throttle * turnResponse * .025, buggy.steering * turnResponse * (drifting ? -.073 : -.045));
       for (const wheel of buggy.wheels) {
         if (wheel.front) wheel.steer.rotation.y = buggy.steering * .52;
         wheel.spin.rotation.x -= longitudinal * dt * speedFactor / (wheel.radius * buggyScale);
       }
-      leaveTrail(buggy, buggy.velocity.length() * speedFactor, drifting || Math.abs(lateral) > 1.3, dt);
       spray.emit(buggy, speedFactor, drifting, dt);
+    } else if (buggy) {
+      rideOverRocks(buggy, rocks, dt, 0, 0);
+      spray.emit(buggy, 1, false, dt);
     }
     for (const { driver, progress } of entries) recordCrossing(progress, driver.root.position);
     for (const rival of rivals) {
       const sliding = Math.abs(rival.drift) > .22;
-      if (sliding) leaveTrail(rival, rival.velocity.length(), true, dt);
-      else trailDistances.delete(rival);
       spray.emit(rival, 1, sliding, dt);
     }
+    for (const driver of drivers) tireTracks.record(driver);
     spray.step(dt);
   }
 
@@ -239,7 +210,9 @@ function start() {
       step(1 / 120);
       accumulator -= 1 / 120;
     }
+    tireTracks.flush();
     spray.upload();
+    updateDizzyMarkers(now);
     const cameraTarget = watched();
     const cameraSpeedFactor = buggy ? speedFactor : 1;
     aim.copy(cameraTarget.root.position).addScaledVector(cameraTarget.velocity, .17 * cameraSpeedFactor);

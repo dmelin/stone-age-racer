@@ -69,7 +69,7 @@ const posts = Array.from({ length: postCount }, (_, i) => {
   return hull[edge].clone().lerp(hull[(edge + 1) % hull.length], t);
 });
 
-export function makeTrack(scene) {
+export function makeTrack(scene, tireTracks) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
   const ctx = canvas.getContext('2d');
@@ -112,6 +112,7 @@ export function makeTrack(scene) {
   ribbon.computeVertexNormals();
   const surface = new T.Mesh(ribbon, new T.MeshStandardMaterial({ map: texture, transparent: true, depthWrite: false, roughness: 1 }));
   surface.receiveShadow = true;
+  tireTracks?.apply(surface.material, false);
   surface.renderOrder = -1;
   scene.add(surface);
 

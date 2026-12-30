@@ -229,7 +229,7 @@ function wheel(parent, x, z, radius, width, front) {
       for (let i = 1; i < points.length; i++) rod(spin, points[i - 1], points[i], .028, rope, 1, 6);
     }
   }
-  return { steer, spin, front, radius };
+  return { steer, spin, front, radius, width };
 }
 
 export function makeBuggy(number = '23', colors = ['#db9139', '#f4b65a', '#ac612c']) {

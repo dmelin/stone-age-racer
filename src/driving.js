@@ -63,6 +63,7 @@ export function makeDriver(scene, number, scale, colors, type = vehicleTypes.sta
     yawRate: 0,
     yawOffset: 0,
     hopSpeed: 0,
+    dizzy: 0,
     wheels: car.wheels.map(wheel => ({
       ...wheel, baseHeight: wheel.steer.position.y, lift: 0, springSpeed: 0, contact: null
     }))
@@ -77,6 +78,7 @@ export function resetDriver(driver) {
   driver.yawRate = 0;
   driver.yawOffset = 0;
   driver.hopSpeed = 0;
+  driver.dizzy = 0;
   driver.root.position.y = 0;
   driver.body.position.y = 0;
   driver.body.rotation.set(0, 0, 0);
@@ -162,6 +164,19 @@ function chooseRivalLine(rival, rocks) {
   const position = rival.root.position;
   const obstacles = rocks.filter(rock => rock.height >= blockingHeight
     && (rock.x - position.x) ** 2 + (rock.z - position.z) ** 2 < searchRadius ** 2);
+  let blockedLane = 0;
+  if (rival.hitRock) {
+    trackPosition(rival.distance, 0, probe);
+    trackPosition(rival.distance + 1, 0, ahead);
+    ahead.sub(probe).normalize();
+    const x = rival.hitRock.x - probe.x, z = rival.hitRock.z - probe.z;
+    const forwardDistance = x * ahead.x + z * ahead.z;
+    if (forwardDistance < -2.25 || forwardDistance > 5.5) {
+      rival.hitRock = null;
+    } else {
+      blockedLane = x * ahead.z - z * ahead.x;
+    }
+  }
   let best = Infinity;
   let target = rival.lane;
   let hazard = 0;
@@ -177,12 +192,14 @@ function chooseRivalLine(rival, rocks) {
         const x = rock.x - routeStart.x, z = rock.z - routeStart.z;
         const t = T.MathUtils.clamp((x * dx + z * dz) / lengthSq, 0, 1);
         const clearance = Math.hypot(x - dx * t, z - dz * t) - rock.radius - bumperRadius;
-        const danger = Math.max(0, .28 - clearance);
+        const danger = Math.max(0, .39 - clearance);
         risk = Math.max(risk, danger * (1.35 - distance / 24));
       }
       routeStart.copy(routeEnd);
     }
-    const cost = risk * 8 + Math.abs(lane - rival.lane) * .19 + Math.abs(lane - rival.targetLine) * .10;
+    const recoveryRisk = rival.hitRock
+      ? Math.max(0, rival.hitRock.radius + bumperRadius + .32 - Math.abs(lane - blockedLane)) : 0;
+    const cost = risk * 8 + recoveryRisk * 13 + Math.abs(lane - rival.lane) * .19 + Math.abs(lane - rival.targetLine) * .10;
     if (cost < best) {
       best = cost;
       target = lane;
@@ -206,6 +223,7 @@ export function resetRival(rival) {
   rival.distance = rival.start;
   rival.line = rival.targetLine = rival.lane;
   rival.drift = 0;
+  rival.hitRock = null;
   rival.rockPace = 1;
   rival.scanIn = 0;
   trackPosition(rival.distance, rival.line, next);
@@ -214,6 +232,11 @@ export function resetRival(rival) {
 }
 
 export function driveRival(rival, rocks, dt) {
+  if (coastDizzy(rival, rocks, dt)) {
+    rival.drift = T.MathUtils.damp(rival.drift, 0, 8, dt);
+    rideOverRocks(rival, rocks, dt, 0, 0);
+    return;
+  }
   const handling = rival.type.handling - 5;
   rival.scanIn -= dt;
   if (rival.scanIn <= 0) {
@@ -236,14 +259,16 @@ export function driveRival(rival, rocks, dt) {
   const bendDot = T.MathUtils.clamp(direction.dot(upcoming), -1, 1);
   const bendAngle = Math.atan2(direction.z * upcoming.x - direction.x * upcoming.z, bendDot);
   const corner = T.MathUtils.clamp((1 - bendDot) * (2.25 - handling * .95), 0, .49);
-  const settled = Math.abs(rival.yawRate) < .6 && Math.abs(rival.yawOffset) < .18
+  const settled = !rival.hitRock && Math.abs(rival.yawRate) < .6 && Math.abs(rival.yawOffset) < .18
     && rival.knock.lengthSq() < 1 && rival.rockPace > .90 && Math.abs(rival.targetLine - rival.line) < .48;
   const drift = settled ? Math.sign(bendAngle)
     * T.MathUtils.smoothstep(Math.abs(bendAngle), .22, .58)
     * T.MathUtils.smoothstep(rival.speed, 6.8, 11.6) * (1 - handling * .09) : 0;
   rival.drift = T.MathUtils.damp(rival.drift, drift, settled ? 4.6 : 8, dt);
   const alignment = .38 + .62 * Math.max(0, Math.cos(rival.yawOffset));
-  const targetSpeed = rival.topSpeed * .94 * (1 - corner) * alignment * rival.rockPace * (1 - Math.abs(rival.drift) * .045);
+  const recovering = rival.hitRock && Math.abs(rival.line - rival.targetLine) > .3;
+  const targetSpeed = rival.topSpeed * .94 * (1 - corner) * alignment * rival.rockPace
+    * (recovering ? .29 : 1 - Math.abs(rival.drift) * .045);
   const response = targetSpeed < rival.speed ? 3.5 + handling * .65 : 1.8;
   rival.speed = T.MathUtils.damp(rival.speed, targetSpeed, response, dt);
   const pace = rival.speed * groundSpeedFactor(rival);
@@ -286,6 +311,24 @@ function applyImpact(driver, axis, strength, lever) {
 function separate(driver, axis, distance) {
   driver.root.position.addScaledVector(axis, distance);
   if (driver.autopilot) driver.offset.addScaledVector(axis, distance);
+}
+
+export function coastDizzy(driver, rocks, dt) {
+  if (driver.dizzy <= 0) return false;
+  const rotation = driver.yawRate * dt;
+  driver.yawRate *= Math.exp(-5.4 * dt);
+  driver.root.rotation.y += rotation;
+  if (driver.autopilot) driver.yawOffset += rotation;
+  driver.velocity.multiplyScalar(Math.exp(-6.4 * dt));
+  if (driver.velocity.lengthSq() < .0144) driver.velocity.set(0, 0, 0);
+  driver.root.position.addScaledVector(driver.velocity, dt);
+  if (driver.autopilot) driver.offset.addScaledVector(driver.velocity, dt);
+  for (const wheel of driver.wheels) {
+    if (wheel.front) wheel.steer.rotation.y = T.MathUtils.damp(wheel.steer.rotation.y, 0, 9, dt);
+  }
+  hitLargeRocks(driver, rocks);
+  driver.dizzy = Math.max(0, driver.dizzy - dt);
+  return true;
 }
 
 // Two overlapping circles approximate the longer nose-to-tail footprint.
@@ -341,7 +384,7 @@ export function hitLargeRocks(driver, rocks) {
   const position = driver.root.position;
   const yaw = driver.root.rotation.y;
   const ax = Math.sin(yaw) * bumperOffset, az = Math.cos(yaw) * bumperOffset;
-  let penetration = 0, hitSide = 0;
+  let penetration = 0, hitSide = 0, hitRock;
   for (const rock of rocks) {
     if (rock.height < blockingHeight || position.y > rock.height * .76) continue;
     const reach = bumperRadius + rock.radius;
@@ -353,6 +396,7 @@ export function hitLargeRocks(driver, rocks) {
       if (reach - distance <= penetration) continue;
       penetration = reach - distance;
       hitSide = side;
+      hitRock = rock;
       if (distance > .001) normal.set(x / distance, 0, z / distance);
       else normal.set(-side * Math.sin(yaw), 0, -side * Math.cos(yaw));
     }
@@ -360,16 +404,18 @@ export function hitLargeRocks(driver, rocks) {
   if (!hitSide) return;
   armA.set(hitSide * ax - normal.x * bumperRadius, 0, hitSide * az - normal.z * bumperRadius);
   const lever = turnArm(armA, normal);
-  const closing = driver.velocity.dot(normal) + driver.yawRate * lever;
+  const inward = Math.max(0, -driver.velocity.dot(normal));
+  const impact = Math.max(inward, inward - driver.yawRate * lever);
   separate(driver, normal, penetration);
-  if (closing >= 0) return;
-  applyImpact(driver, normal, Math.min(22, -closing / (1 + inverseYawInertia * lever ** 2)), lever);
-  driver.hopSpeed = Math.max(driver.hopSpeed, Math.min(1.1, -closing * .10));
+  if (impact <= .08) return;
+  driver.velocity.addScaledVector(normal, inward).multiplyScalar(.69);
+  driver.yawRate = T.MathUtils.clamp(driver.yawRate + lever * impact * 2.45, -7, 7);
+  driver.hopSpeed = Math.min(driver.hopSpeed, 0);
+  if (impact > 1.35 && driver.dizzy === 0) driver.dizzy = Math.min(3, .32 + (impact - 1.35) * .27);
   if (driver.autopilot) {
-    // Pick a way around the obstacle even on a square hit.
-    const side = Math.sign(lever) || Math.sign(driver.lane);
-    driver.knock.x += Math.cos(yaw) * side * Math.min(3, -closing * .5);
-    driver.knock.z -= Math.sin(yaw) * side * Math.min(3, -closing * .5);
-    driver.speed *= .45;
+    driver.hitRock = hitRock;
+    driver.knock.set(0, 0, 0);
+    driver.speed = Math.min(driver.speed, driver.velocity.length());
+    driver.scanIn = 0;
   }
 }
