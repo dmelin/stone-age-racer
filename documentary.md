@@ -108,3 +108,11 @@ Rebuilt the arches with a finer rounded rock surface, uneven erosion, and a subt
 > the arcs are a bit.. too wobbly.. they look like roots with a stone texture
 
 Reworked each arch as an opening through a broad piece of bedrock. A steadier opening, flatter faces, and wider shoulders replace the rounded tube profile. Small surface variations and weathered bands give the stone detail without making the silhouette ripple. Widened the physical footings to follow the new bases.
+
+## 12 · Boulder formations
+
+> now they look man made again.. it should consist of boulders.. rocky formation
+
+> thats it! thats the look
+
+Rebuilt each checkpoint from overlapping boulders of different shapes and sizes. Buried base rocks, leaning side boulders, and larger rocks bridging the opening give the five formations their structure. Loose rubble spreads out around the feet. The visible base rocks and rubble also supply collision shapes for the cars and the AI obstacle planner. The checkpoint positions and lap rules carry through to this approved look.

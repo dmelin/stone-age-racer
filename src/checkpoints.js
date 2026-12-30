@@ -1,9 +1,9 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { randomFrom } from './buggy.js';
 import { trackLength, trackPosition } from './track.js';
 
 const opening = 3.10;
-const footingCenter = 3.84;
 
 function makeGate(fraction) {
   const meter = fraction * trackLength;
@@ -40,52 +40,76 @@ export function recordCrossing(progress, position) {
   progress.previous.copy(position);
 }
 
-function caveArch(seed) {
-  const segments = 44;
-  const profile = [
-    [0, -.60], [.04, -.83], [.19, -.99], [.53, -1.02], [.87, -.97], [.98, -.78],
-    [1, -.53], [1, .53], [.96, .77], [.83, .96], [.49, 1], [.16, .95],
-    [.04, .79], [0, .56]
-  ];
-  const positions = [], colors = [], uv = [], indices = [];
+function makeBoulder(spec, random) {
+  const { position, size, tilt, detail } = spec;
+  const geometry = new T.IcosahedronGeometry(1, detail);
+  const points = geometry.attributes.position;
+  const smoothNormals = geometry.attributes.normal.clone();
+  const colors = new Float32Array(points.count * 3);
   const tint = new T.Color();
-  for (let i = 0; i <= segments; i++) {
-    const t = i / segments;
-    const theta = Math.PI * t;
-    const across = Math.cos(theta);
-    const slope = Math.sin(theta);
-    const innerX = Math.sign(across) * Math.abs(across) ** .83 * opening;
-    const innerY = -.24 + slope ** .88 * 3.78;
-    const shoulder = Math.sin(theta * 2 + seed) * .20;
-    const outerX = Math.sign(across) * Math.abs(across) ** .62 * (4.56 + shoulder);
-    const outerY = -.24 + slope ** .52 * (5.36 + shoulder);
-    const depth = .98 + .30 * (1 - slope);
-    for (let j = 0; j < profile.length; j++) {
-      const [outer, edge] = profile[j];
-      const x = T.MathUtils.lerp(innerX, outerX, outer);
-      const y = T.MathUtils.lerp(innerY, outerY, outer);
-      const grain = Math.sin(x * 3.8 + y * 4.4 + seed) * Math.cos(x * 7.1 - y * 2.8);
-      const strata = Math.sin(y * 6.8 + x * .58 + seed);
-      const relief = grain * .036 + strata * .027;
-      positions.push(x + outer * relief, y + outer * relief, edge * (depth + relief * 1.7) + x * .022);
-      const band = .93 + strata * .065 + grain * .032;
-      tint.set(0x9b947e).multiplyScalar(band);
-      colors.push(tint.r, tint.g, tint.b);
-      uv.push(t * 5, j / profile.length);
-      if (i < segments) {
-        const a = i * profile.length + j;
-        const b = i * profile.length + (j + 1) % profile.length;
-        indices.push(a, a + profile.length, b + profile.length, a, b + profile.length, b);
-      }
+  const base = .82 + random() * .28;
+  const phase = random() * Math.PI * 2;
+  for (let i = 0; i < points.count; i++) {
+    const x = points.getX(i), y = points.getY(i), z = points.getZ(i);
+    const bulge = 1 + .13 * Math.sin(x * 3.7 + z * 2.8 + phase) * Math.cos(y * 3.8 - z * 2.1)
+      + .055 * Math.cos(x * 7.3 + y * 5.4 - z * 5.2 + phase);
+    points.setXYZ(i, x * bulge, y * bulge + x * z * .12, z * bulge);
+    const seam = Math.sin(y * 8.5 + x * 1.9 + phase);
+    tint.set(0x9b947e).multiplyScalar(base + seam * .055 + (bulge - 1) * .32);
+    tint.toArray(colors, i * 3);
+  }
+  geometry.computeVertexNormals();
+  const normals = geometry.attributes.normal;
+  const softened = new T.Vector3(), radial = new T.Vector3();
+  for (let i = 0; i < normals.count; i++) {
+    softened.fromBufferAttribute(normals, i).lerp(radial.fromBufferAttribute(smoothNormals, i), .57).normalize();
+    normals.setXYZ(i, softened.x, softened.y, softened.z);
+  }
+  geometry.setAttribute('color', new T.BufferAttribute(colors, 3));
+  geometry.scale(...size);
+  geometry.rotateX((random() - .5) * .48);
+  geometry.rotateY((random() - .5) * .38);
+  geometry.rotateZ(tilt);
+  geometry.translate(...position);
+  return geometry;
+}
+
+function caveArch(seed) {
+  const random = randomFrom(87 + seed * 31);
+  const mirror = seed % 2 ? 1 : -1;
+  const sway = () => (random() - .5) * .30;
+  const blocks = [];
+  const contacts = [];
+  function place(x, y, z, width, height, depth, tilt, contactRadius = 0, detail = 2) {
+    const position = [mirror * x, y, z];
+    blocks.push(makeBoulder({ position, size: [width, height, depth], tilt: mirror * tilt, detail }, random));
+    if (contactRadius) contacts.push({ x: position[0], z, radius: contactRadius, height: y + height });
+  }
+
+  // Squat buried bases support a few large interlocking boulders.
+  place(-4.18, .64, -.12 + sway(), 1.15, 1.31, 1.33, -.30, .98);
+  place(4.10, .50, .26 + sway(), 1.06, 1.28, 1.28, .13, .94);
+  place(-3.78, 1.96, -.31 + sway(), 1.02, 1.58, 1.18, -.35);
+  place(3.75, 2.05, .18 + sway(), 1.00, 1.59, 1.04, .30);
+  place(-1.83, 3.49 + sway(), -.29, 2.34, .94, 1.24, .28);
+  place(1.51, 3.76 + sway(), .22, 2.26, 1.02, 1.15, -.31);
+  place(.22 + sway() * 2, 4.15, -.32, 1.42, .78, 1.07, .15);
+
+  // Loose rubble fans out from the two main masses.
+  place(-5.09, .41, -.75, .91, .78, .76, .35, .63);
+  place(4.83, .55, -.61, .83, .98, .87, -.22, .62);
+  for (const sign of [-1, 1]) {
+    for (let i = 0; i < 5; i++) {
+      const size = .16 + random() * .29;
+      const x = sign * (4.42 + random() * 1.28);
+      const z = (random() - .5) * 3.55;
+      place(x, size * .29, z, size, size * .78, size * .89, sway(), size * .75, 1);
     }
   }
-  const geometry = new T.BufferGeometry();
-  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-  geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
+
+  const geometry = mergeGeometries(blocks);
+  for (const block of blocks) block.dispose();
+  return { geometry, contacts };
 }
 
 function stoneGrain(albedo = false) {
@@ -144,12 +168,13 @@ function groundNumber(number) {
 
 export function makeArches(scene) {
   const stone = new T.MeshStandardMaterial({
-    vertexColors: true, roughness: .96, map: stoneGrain(true), bumpMap: stoneGrain(), bumpScale: .16
+    vertexColors: true, roughness: .96, map: stoneGrain(true), bumpMap: stoneGrain(), bumpScale: .085
   });
   const signGeometry = new T.PlaneGeometry(1.35, 1.35);
   const footings = [];
   gates.forEach(({ center, forward, right }, i) => {
-    const arch = new T.Mesh(caveArch(i + 1), stone);
+    const { geometry, contacts } = caveArch(i + 1);
+    const arch = new T.Mesh(geometry, stone);
     arch.position.copy(center);
     arch.rotation.y = Math.atan2(-forward.x, -forward.z);
     arch.castShadow = arch.receiveShadow = true;
@@ -157,11 +182,11 @@ export function makeArches(scene) {
     mark.rotation.x = -Math.PI / 2;
     mark.position.set(0, .012, 2.1);
     arch.add(mark);
-    for (const sign of [-1, 1]) {
+    for (const { x, z, radius, height } of contacts) {
       footings.push({
-        x: center.x + right.x * footingCenter * sign,
-        z: center.z + right.z * footingCenter * sign,
-        radius: .70, height: 1.75
+        x: center.x + right.x * x - forward.x * z,
+        z: center.z + right.z * x - forward.z * z,
+        radius, height
       });
     }
     scene.add(arch);
