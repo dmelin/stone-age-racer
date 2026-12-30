@@ -143,13 +143,13 @@ export function makeTrack(scene) {
 
   const line = new T.Group();
   line.rotation.y = startingYaw;
-  line.position.set(0, .009, .18);
+  line.position.y = .009;
   const chalk = new T.MeshStandardMaterial({ color: 0xe9ce9d, transparent: true, opacity: .76, depthWrite: false });
   for (let row = 0; row < 2; row++) {
     for (let col = row; col < 14; col += 2) {
       const dash = new T.Mesh(new T.PlaneGeometry(.31, .29), chalk);
       dash.rotation.x = -Math.PI / 2;
-      dash.position.set((col - 6.5) * .40, 0, row * .33);
+      dash.position.set((col - 6.5) * .40, 0, (row - .5) * .33);
       dash.renderOrder = 0;
       line.add(dash);
     }

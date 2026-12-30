@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { randomFrom } from './buggy.js';
 import { trackLength, trackPosition } from './track.js';
 
 const opening = 3.10;
@@ -12,16 +13,15 @@ function makeGate(fraction) {
   return { center, forward, right: new T.Vector3(-forward.z, 0, forward.x) };
 }
 
-const gates = [.075, .28, .49, .69, .88].map(makeGate);
-const finish = makeGate(0);
+const gates = [0, .28, .49, .69, .88].map(makeGate);
 export const gateCount = gates.length;
 
 export function makeLapTracker(position) {
-  return { previous: position.clone(), nextGate: 0, laps: 0 };
+  return { previous: position.clone(), nextGate: 0, started: false, laps: 0 };
 }
 
 export function recordCrossing(progress, position) {
-  const gate = gates[progress.nextGate] ?? finish;
+  const gate = gates[progress.nextGate];
   const { center, forward, right } = gate;
   const from = (progress.previous.x - center.x) * forward.x + (progress.previous.z - center.z) * forward.z;
   const to = (position.x - center.x) * forward.x + (position.z - center.z) * forward.z;
@@ -30,61 +30,94 @@ export function recordCrossing(progress, position) {
     const x = T.MathUtils.lerp(progress.previous.x, position.x, t) - center.x;
     const z = T.MathUtils.lerp(progress.previous.z, position.z, t) - center.z;
     if (Math.abs(x * right.x + z * right.z) < opening) {
-      if (progress.nextGate === gateCount) {
-        progress.laps++;
-        progress.nextGate = 0;
-      } else {
-        progress.nextGate++;
+      if (progress.nextGate === 0) {
+        if (progress.started) progress.laps++;
+        progress.started = true;
       }
+      progress.nextGate = (progress.nextGate + 1) % gateCount;
     }
   }
   progress.previous.copy(position);
 }
 
 function caveArch(seed) {
-  const segments = 17;
-  const profile = [[0, -.33], [.16, -.84], [.62, -1], [1, -.53], [.96, .55], [.53, 1], [.11, .83], [0, .35]];
-  const rings = [];
+  const segments = 44;
+  const profile = 20;
+  const positions = [], colors = [], uv = [], indices = [];
+  const tint = new T.Color();
   for (let i = 0; i <= segments; i++) {
     const t = i / segments;
-    const theta = Math.PI * t + Math.sin(i * 2.8 + seed) * Math.sin(Math.PI * t) * .039;
+    const theta = Math.PI * t;
     const height = Math.sin(theta);
     const lean = height * Math.sin(seed * 1.9 + theta) * .32;
     const thickness = .88 + .25 * Math.sin(theta * 3.5 + seed);
     const depth = .79 + .23 * Math.cos(theta * 4.1 + seed);
     const drift = .24 * Math.sin(theta * 2.8 + seed);
-    rings.push(profile.map(([outer, edge], j) => {
-      const relief = Math.sin(i * 2.4 + j * 3.2 + seed) * Math.min(1, height * 7) * .12;
-      return [
+    for (let j = 0; j < profile; j++) {
+      const angle = j * Math.PI * 2 / profile;
+      const outer = (1 - Math.cos(angle)) / 2;
+      const edge = Math.sin(angle);
+      const grain = Math.sin(theta * 19 + angle * 3 + seed) * Math.cos(theta * 31 - angle * 5);
+      const relief = (Math.sin(theta * 9.5 + angle * 3 + seed) * .12 + grain * .055) * height;
+      positions.push(
         (opening + outer * (thickness + .39 * (1 - height))) * Math.cos(theta) + lean + relief,
-        -0.25 + height * (3.85 + outer * 1.24) + relief,
-        drift + edge * depth + relief * 1.4
-      ];
-    }));
-  }
-  const position = [], colors = [];
-  const palette = [0x938271, 0x9b8c76, 0xa5957a, 0x837362, 0xb5a284];
-  const tint = new T.Color();
-  function face(a, b, c, strip, side, offset) {
-    position.push(...a, ...b, ...c);
-    const shade = Math.sin(strip * 1.37 + side * .82 + seed);
-    tint.set(palette[Math.floor((shade * .49 + .50) * palette.length)])
-      .multiplyScalar(.96 + Math.sin(strip * 4.3 + side * 2 + offset) * .08);
-    for (let i = 0; i < 3; i++) colors.push(tint.r, tint.g, tint.b);
-  }
-  for (let i = 0; i < segments; i++) {
-    for (let j = 0; j < profile.length; j++) {
-      const k = (j + 1) % profile.length;
-      const a = rings[i][j], b = rings[i + 1][j], c = rings[i + 1][k], d = rings[i][k];
-      face(a, b, c, i, j, 0);
-      face(a, c, d, i, j, 1);
+        -.24 + height * (3.85 + outer * 1.24) + relief * .8,
+        drift + edge * (depth + relief)
+      );
+      const band = .91 + .095 * Math.sin(theta * 8 + angle * 1.7 + seed) + grain * .055;
+      tint.set(0x9b947e).multiplyScalar(band);
+      colors.push(tint.r, tint.g, tint.b);
+      uv.push(t * 5, j / profile);
+      if (i < segments) {
+        const a = i * profile + j;
+        const b = i * profile + (j + 1) % profile;
+        indices.push(a, b + profile, a + profile, a, b, b + profile);
+      }
     }
   }
   const geometry = new T.BufferGeometry();
-  geometry.setAttribute('position', new T.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;
+}
+
+function stoneGrain(albedo = false) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  const random = randomFrom(72);
+  ctx.fillStyle = albedo ? '#f5f2e9' : '#777';
+  ctx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 250; i++) {
+    const x = random() * 128, y = random() * 128, radius = 2 + random() * 7;
+    const tint = albedo ? (i % 2 ? '#fff9' : '#736a5555') : (i % 2 ? '#eee5' : '#2225');
+    for (const dx of [-128, 0, 128]) {
+      for (const dy of [-128, 0, 128]) {
+        const u = x + dx, v = y + dy;
+        if (u + radius < 0 || u - radius > 128 || v + radius < 0 || v - radius > 128) continue;
+        const spot = ctx.createRadialGradient(u, v, 0, u, v, radius);
+        spot.addColorStop(0, tint);
+        spot.addColorStop(1, albedo ? '#f5f2e900' : '#7770');
+        ctx.fillStyle = spot;
+        ctx.fillRect(u - radius, v - radius, radius * 2, radius * 2);
+      }
+    }
+  }
+  if (albedo) {
+    for (let i = 0; i < 1450; i++) {
+      ctx.fillStyle = i % 3 ? '#514c3c39' : '#fff8';
+      const size = .30 + random() ** 2 * 1.15;
+      ctx.fillRect(random() * 128, random() * 128, size, size);
+    }
+  }
+  const texture = new T.CanvasTexture(canvas);
+  if (albedo) texture.colorSpace = T.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = T.RepeatWrapping;
+  texture.anisotropy = 4;
+  return texture;
 }
 
 function groundNumber(number) {
@@ -107,7 +140,7 @@ function groundNumber(number) {
 
 export function makeArches(scene) {
   const stone = new T.MeshStandardMaterial({
-    vertexColors: true, flatShading: true, roughness: .96, side: T.DoubleSide
+    vertexColors: true, roughness: .96, map: stoneGrain(true), bumpMap: stoneGrain(), bumpScale: .16
   });
   const signGeometry = new T.PlaneGeometry(1.35, 1.35);
   const footings = [];

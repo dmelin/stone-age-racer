@@ -1,14 +1,15 @@
 import * as T from 'three';
 import { randomFrom } from './buggy.js';
-import { gateCount, makeArches, makeLapTracker, recordCrossing } from './checkpoints.js';
+import { makeArches, makeLapTracker, recordCrossing } from './checkpoints.js';
 import { bumpCars, driveRival, groundSpeedFactor, hitLargeRocks, makeDriver, resetDriver, resetRival, rideOverRocks } from './driving.js';
 import { makeGround } from './ground.js';
-import { containBuggy, makeTrack, startingYaw } from './track.js';
+import { containBuggy, makeTrack, startingYaw, trackPosition } from './track.js';
 import { makeFocus } from './focus.js';
 import './style.css';
 
 const maxSpeed = 15.5;
 const buggyScale = .47;
+const gridDistance = -3.4;
 const random = randomFrom(23);
 const status = document.querySelector('#status');
 
@@ -40,8 +41,8 @@ function start() {
   rocks.push(...makeArches(scene));
   const buggy = makeDriver(scene, '23', buggyScale);
   const rivals = [
-    { ...makeDriver(scene, '07', buggyScale, ['#438a8a', '#8fd3c4', '#386867']), lane: -1.85, start: 1.5, cruise: 11.9 },
-    { ...makeDriver(scene, '42', buggyScale, ['#8c6b9f', '#c4a0d4', '#674967']), lane: 1.85, start: 1.8, cruise: 12.6 }
+    { ...makeDriver(scene, '07', buggyScale, ['#438a8a', '#8fd3c4', '#386867']), lane: -1.85, start: gridDistance + 1.5, cruise: 11.9 },
+    { ...makeDriver(scene, '42', buggyScale, ['#8c6b9f', '#c4a0d4', '#674967']), lane: 1.85, start: gridDistance + 1.8, cruise: 12.6 }
   ];
   const entries = [buggy, ...rivals].map((driver, i) => ({
     driver, cells: document.querySelectorAll('.standings tbody tr')[i].cells, progress: null
@@ -105,13 +106,13 @@ function start() {
   function reset() {
     resetDriver(buggy);
     for (const rival of rivals) resetRival(rival);
-    buggy.root.position.set(0, 0, 0);
+    trackPosition(gridDistance, 0, buggy.root.position);
     for (const entry of entries) entry.progress = makeLapTracker(entry.driver.root.position);
     yaw = startingYaw;
     steer = 0;
     speedFactor = 1;
     buggy.root.rotation.y = yaw;
-    follow.set(0, 0, 0);
+    follow.copy(buggy.root.position);
     marks.count = 0;
     markCursor = 0;
     dustCursor = 0;
@@ -279,7 +280,7 @@ function start() {
       shownSpeed = speed;
     }
     for (const { cells, progress } of entries) {
-      const next = progress.nextGate === gateCount ? 'FIN' : String(progress.nextGate + 1);
+      const next = progress.nextGate === 0 && progress.started ? 'FIN' : String(progress.nextGate + 1);
       if (cells[1].textContent !== next) cells[1].textContent = next;
       const laps = String(progress.laps);
       if (cells[2].textContent !== laps) cells[2].textContent = laps;

@@ -94,3 +94,11 @@ AI rivals now scan up to 13 m ahead, compare lines around larger rocks, and slow
 Added five irregular rock arches along the loop. Each is a continuous, asymmetric rock formation with an uneven opening. The checkpoint numbers are painted on the dirt before each arch. The rock footings block cars and are visible to the AI obstacle planner.
 
 A separate tracker for each driver records forward crossings through the five openings. A lap counts after all five have been crossed in order and the driver crosses the start line forward. The HUD shows each car's next checkpoint and completed laps. Reset restarts the counters with the cars.
+
+## 10 · Finish-line arch and weathered stone
+
+> first arc, should be on the finish line.. and not that.. low poly.. same details as the pebbles and rocks
+
+Moved arch 1 onto the checkered start and finish line and staged all three buggies behind it. The first crossing starts the lap. Drivers then pass arches 2–5 in order and return through arch 1 to finish it.
+
+Rebuilt the arches with a finer rounded rock surface, uneven erosion, and a subtle grain. Their gray-beige tint uses the same base color as the larger scattered rocks.
