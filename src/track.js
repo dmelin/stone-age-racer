@@ -2,12 +2,14 @@ import * as T from 'three';
 
 const halfWidth = 3.05;
 const fenceOffset = halfWidth + 5;
+const loopScale = 1.8;
 const loop = new T.CatmullRomCurve3([
   [0, 0], [-1, 8], [-7, 13], [-16, 11], [-19, 4], [-13, -1],
   [-16, -8], [-12, -15], [-3, -16], [3, -11], [1, -6]
-].map(([x, z]) => new T.Vector3(x, 0, z)), true, 'centripetal');
+].map(([x, z]) => new T.Vector3(x * loopScale, 0, z * loopScale)), true, 'centripetal');
 
-const sections = 192;
+const sections = 320;
+const dirtRepeats = Math.round(loop.getLength() / 4.5);
 const samples = Array.from({ length: sections + 1 }, (_, i) => {
   const t = i / sections;
   const point = loop.getPointAt(t);
@@ -76,7 +78,7 @@ export function makeTrack(scene) {
   samples.forEach(({ point, outward }, i) => {
     for (const side of [-1, 1]) {
       positions.push(point.x + outward.x * halfWidth * side, .005, point.z + outward.z * halfWidth * side);
-      uv.push((side + 1) / 2, i / sections * 22);
+      uv.push((side + 1) / 2, i / sections * dirtRepeats);
     }
     const a = i * 2;
     if (i < sections) indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
@@ -133,7 +135,7 @@ export function makeTrack(scene) {
   scene.add(line);
 }
 
-export function containBuggy(position, velocity) {
+export function containBuggy(position, velocity, clearance) {
   let nearest = Infinity, nx = 0, nz = 0, signed = 0;
   for (let i = 0; i < posts.length; i++) {
     const a = posts[i], b = posts[(i + 1) % posts.length];
@@ -150,7 +152,6 @@ export function containBuggy(position, velocity) {
     nz = -dx / length;
     signed = x * nx + z * nz;
   }
-  const clearance = 1.65;
   if (signed <= -clearance) return;
   position.x -= nx * (clearance + signed);
   position.z -= nz * (clearance + signed);

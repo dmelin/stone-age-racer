@@ -40,3 +40,9 @@ The tilt-shift pass draws a full-screen quad in clip space. Three.js was still c
 Added a roughly six-meter-wide dirt loop with a chalk start line and tight bends that give the handbrake room to work. A continuous timber fence surrounds the course about five meters beyond the outside shoulder, with extra room where it spans recessed bends. The buggy can run onto the dirt shoulder before it reaches the fence. The flat terrain keeps its pebbles, rocks, and grass.
 
 Moved the chase camera more than twice as far back to show upcoming corners. Widened the depth-of-field transition for the higher viewpoint so the track stays readable around the buggy while the distance still softens.
+
+## 04 · Longer course, smaller buggy
+
+> lets make the track much longer, and the car smaller. Ratio track and car should be so we can fit 3 cars on the width of the track, with margin
+
+Extended the lap from about 86 m to 156 m while keeping the dirt surface 6.1 m wide. Reduced the buggy to 1.73 m at its widest point. Three would take up about 5.18 m, leaving 0.92 m of shared clearance. Scaled the wheel rotation, dirt effects, and fence clearance with the buggy. The fence follows the extended loop and the chase camera keeps its wide view.

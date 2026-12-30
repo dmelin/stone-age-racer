@@ -6,6 +6,7 @@ import { makeFocus } from './focus.js';
 import './style.css';
 
 const maxSpeed = 15.5;
+const buggyScale = .47;
 const random = randomFrom(23);
 const status = document.querySelector('#status');
 
@@ -35,6 +36,7 @@ function start() {
   makeGround(scene);
   makeTrack(scene);
   const buggy = makeBuggy();
+  buggy.root.scale.setScalar(buggyScale);
   scene.add(buggy.root);
   const camera = new T.PerspectiveCamera(38, 1, .2, 100);
   const focus = makeFocus(renderer, camera);
@@ -173,7 +175,7 @@ function start() {
       const skidding = drifting || slip > 1.3;
       stamp.position.set(world.x, .011, world.z);
       stamp.rotation.y = yaw;
-      stamp.scale.set(skidding ? .47 : .28, 1, length + .08);
+      stamp.scale.set((skidding ? .47 : .28) * buggyScale, 1, length + .08);
       stamp.updateMatrix();
       marks.setMatrixAt(markCursor, stamp.matrix);
       marks.count = Math.min(marks.count + 1, marks.instanceMatrix.count);
@@ -185,9 +187,9 @@ function start() {
         particle.dx = (random() - .5) * 1.1 + velocity.x * .10;
         particle.dz = (random() - .5) * 1.1 + velocity.z * .10;
         particle.sprite.visible = true;
-        particle.sprite.scale.setScalar(.43);
+        particle.sprite.scale.setScalar(.43 * buggyScale);
         particle.sprite.material.opacity = .42;
-        particle.sprite.position.set(world.x, .23, world.z);
+        particle.sprite.position.set(world.x, .23 * buggyScale, world.z);
       }
     }
     marks.instanceMatrix.needsUpdate = true;
@@ -214,13 +216,13 @@ function start() {
 
     const position = buggy.root.position;
     position.addScaledVector(velocity, dt);
-    containBuggy(position, velocity);
+    containBuggy(position, velocity, 1.65 * buggyScale);
     buggy.root.rotation.y = yaw;
     buggy.body.rotation.z = T.MathUtils.damp(buggy.body.rotation.z, steer * rate * (drifting ? -.073 : -.045), 7, dt);
     buggy.body.rotation.x = T.MathUtils.damp(buggy.body.rotation.x, input * rate * .025, 5, dt);
     for (const wheel of buggy.wheels) {
       if (wheel.front) wheel.steer.rotation.y = steer * .41;
-      wheel.spin.rotation.x -= longitudinal * dt / wheel.radius;
+      wheel.spin.rotation.x -= longitudinal * dt / (wheel.radius * buggyScale);
     }
     leaveTrail(velocity.length(), Math.abs(lateral), drifting, dt);
 
@@ -232,7 +234,7 @@ function start() {
       sprite.position.x += particle.dx * dt;
       sprite.position.z += particle.dz * dt;
       sprite.position.y += dt * .34;
-      sprite.scale.setScalar(.43 + (1 - particle.life) * 1.3);
+      sprite.scale.setScalar((.43 + (1 - particle.life) * 1.3) * buggyScale);
       sprite.material.opacity = .42 * Math.max(0, particle.life) ** 2;
     }
   }
@@ -262,7 +264,7 @@ function start() {
       shownSpeed = speed;
     }
     viewPoint.copy(buggy.root.position);
-    viewPoint.y = 1.20;
+    viewPoint.y = 1.20 * buggyScale;
     camera.updateMatrixWorld();
     const focalDistance = -camera.worldToLocal(viewPoint).z;
     focus.draw(scene, blur, focalDistance);
