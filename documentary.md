@@ -375,3 +375,11 @@ The player starts in the middle of the front row, with the grid set back from th
 Once the grid is staged, the race camera shows 3, 2, 1, then GO. Cars stay on the grid and the race clock stays at zero through the countdown. Controls and AI start together at the logged green flag. Pause freezes the count and returning to setup cancels it. The same countdown runs before each AI-only race.
 
 Verified the starting state and transition into racing in the browser. The timing check covered all cues, pause, and a single green flag with only post-countdown time passed to the race.
+
+## 34 · Unique race colors
+
+> make some part of the vehicles tinted per player/ai so the vehicles are easier to distinguish from each other, decide a set list of 6 colors and assign them randomly to the vehicles - each color only used once
+
+Each starting grid draws from red, blue, yellow, green, purple, and orange in shuffled order. The player and AI use the same draw, and the assignment stays fixed through the race. Each car has its own canopy dye, with the original spots or stripes visible over it. The standings show a matching color dot beside each car's number.
+
+Checked 50 shuffles for duplicate colors and verified that all six vehicle models use their assigned canopy material. The production build passed.

@@ -150,9 +150,9 @@ function canopy(parent, colors, { width = 1.95, depth = 1.68, y: height = 2.44, 
   const random = randomFrom(23);
   const texture = faceTexture((ctx, size) => {
     const dye = ctx.createLinearGradient(0, 0, size, size);
-    dye.addColorStop(0, colors[0]);
-    dye.addColorStop(.55, colors[1]);
-    dye.addColorStop(1, colors[2]);
+    dye.addColorStop(0, '#dedede');
+    dye.addColorStop(.55, '#ffffff');
+    dye.addColorStop(1, '#c5c5c5');
     ctx.fillStyle = dye;
     ctx.fillRect(0, 0, size, size);
     const stain = (radius, color) => {
@@ -166,7 +166,7 @@ function canopy(parent, colors, { width = 1.95, depth = 1.68, y: height = 2.44, 
       ctx.fill();
     };
     if (striped) {
-      ctx.fillStyle = '#55321e';
+      ctx.fillStyle = '#696969';
       for (let y = 11; y < size; y += 27) {
         for (const sign of [-1, 1]) {
           ctx.save();
@@ -186,16 +186,16 @@ function canopy(parent, colors, { width = 1.95, depth = 1.68, y: height = 2.44, 
         ctx.translate(x + random() * 18, y + random() * 17);
         ctx.rotate(random() * 6.28);
         const radius = 7 + random() * 8;
-        stain(radius, '#633820');
+        stain(radius, '#737373');
         if (random() > .2) {
           ctx.translate(3, -1);
-          stain(radius * .57, '#b56b38');
+          stain(radius * .57, '#adadad');
         }
         ctx.restore();
       }
     }
     for (let i = 0; i < 3500; i++) {
-      ctx.fillStyle = i % 2 ? '#f5cb792e' : '#5d361622';
+      ctx.fillStyle = i % 2 ? '#ffffff2e' : '#48484822';
       ctx.fillRect(random() * size, random() * size, 1.5, 1.5);
     }
   });
@@ -211,7 +211,9 @@ function canopy(parent, colors, { width = 1.95, depth = 1.68, y: height = 2.44, 
     positions.setXYZ(i, x, sag - ragged * .8, z + Math.sign(z) * ragged);
   }
   hide.computeVertexNormals();
-  part(parent, hide, material(0xffffff, { map: texture, side: T.DoubleSide }), 0, height, center);
+  const canopyPaint = material(colors[1], { map: texture, side: T.DoubleSide });
+  part(parent, hide, canopyPaint, 0, height, center);
+  return canopyPaint;
 }
 
 function wheel(parent, x, z, radius, width, front, armored = false) {
@@ -336,10 +338,10 @@ export function makeBuggy(number = '23', colors = ['#db9139', '#f4b65a', '#ac612
     for (const sign of [-1, 1]) rod(wing, v(x - .095, .10, sign * .27), v(x + .095, .10, -sign * .27), .024, rope, 1, 6);
   }
 
-  canopy(body, colors);
+  const racePaint = canopy(body, colors);
   batchParts(body);
   for (const { spin } of wheels) batchParts(spin);
-  return { root, body, wheels };
+  return { root, body, wheels, racePaint };
 }
 
 function customKit(number, flames) {
@@ -383,11 +385,11 @@ function spoiler(body, width, y, z) {
   }
 }
 
-function finishVariant(root, body, wheels) {
+function finishVariant(root, body, wheels, racePaint) {
   root.add(body);
   batchParts(body);
   for (const { spin } of wheels) batchParts(spin);
-  return { root, body, wheels };
+  return { root, body, wheels, racePaint };
 }
 
 function curvedTusk(body, points, radius) {
@@ -432,7 +434,7 @@ export function makeSpeedster(number) {
     rod(body, v(-width, y, z), v(width, y, z), .085, iron);
   }
   for (const z of [-.61, .61]) lashedBone(body, v(-.70, 1.91, z), v(.70, 1.91, z), .050);
-  canopy(body, ['#c97e2e', '#eeb452', '#9c4e27'], { width: 1.38, depth: 1.26, y: 1.91, z: 0 });
+  const racePaint = canopy(body, ['#c97e2e', '#eeb452', '#9c4e27'], { width: 1.38, depth: 1.26, y: 1.91, z: 0 });
   part(body, new RoundedBoxGeometry(1.40, .25, 2.88, 2, .12), grain, 0, .56, .08);
   const hood = part(body, new RoundedBoxGeometry(1.30, .35, 1.67, 2, .16), amberWood, 0, .79, -1.23);
   hood.rotation.x = -.14;
@@ -457,7 +459,7 @@ export function makeSpeedster(number) {
     rod(body, v(x, 1.28, .99), v(x, 1.28, 1.70), .072, stone);
   }
   spoiler(body, 2.12, 2.43, 1.98);
-  return finishVariant(root, body, wheels);
+  return finishVariant(root, body, wheels, racePaint);
 }
 
 export function makeHeavy(number) {
@@ -494,7 +496,7 @@ export function makeHeavy(number) {
   }
   for (const [z, y] of [[-1.30, .52], [1.25, .71]]) rod(body, v(-1.32, y, z), v(1.32, y, z), .13, iron);
   for (const z of [-.63, 1.00]) lashedBone(body, v(-1, 2.44, z), v(1, 2.44, z), .07);
-  canopy(body, ['#ad6325', '#d99942', '#8e4725'], { width: 1.97, depth: 1.68, y: 2.45, z: .17, striped: true });
+  const racePaint = canopy(body, ['#ad6325', '#d99942', '#8e4725'], { width: 1.97, depth: 1.68, y: 2.45, z: .17, striped: true });
   part(body, new RoundedBoxGeometry(1.81, .39, 3.13, 2, .12), wood, 0, .56, .04);
   const ram = knot(body, v(0, .52, -2.04), .71, stone);
   ram.scale.set(1.26, .79, .59);
@@ -512,5 +514,5 @@ export function makeHeavy(number) {
   cockpit(body, -.28, 1.21, .53);
   part(body, new RoundedBoxGeometry(1.25, .47, .61, 2, .10), iron, 0, 1.08, 1.23);
   spoiler(body, 2.63, 2.64, 1.98);
-  return finishVariant(root, body, wheels);
+  return finishVariant(root, body, wheels, racePaint);
 }

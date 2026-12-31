@@ -8,6 +8,7 @@ import { makeFoliage, makeLeafDebris } from './foliage.js';
 import { makeDinosaur, makeDinoHabitat } from './dinosaur.js';
 import { makeParking } from './parking.js';
 import { makeRaceLog } from './race-log.js';
+import { shuffledRaceColors } from './race-colors.js';
 import { makeRacePresentation } from './race-presentation.js';
 import { makeRoadBumps, roadMounds } from './road-bumps.js';
 import { lapsPerRace, racesPerSeries, restartDelay, stageRivals } from './race-series.js';
@@ -171,7 +172,6 @@ function start(renderer) {
     entries = drivers.map(driver => {
       const row = standings.insertRow();
       row.dataset.racer = driver.number;
-      row.dataset.model = driver.model;
       const name = document.createElement('th');
       name.scope = 'row';
       name.textContent = driver.number + ' · ' + vehicleNames[driver.model] + (driver === buggy ? ' (you)' : '');
@@ -205,6 +205,11 @@ function start(renderer) {
     paused = false;
     finishers.length = 0;
     resumeButton.hidden = true;
+    const colors = shuffledRaceColors();
+    entries.forEach(({ driver, cells }, index) => {
+      driver.racePaint.color.set(colors[index]);
+      cells[0].style.setProperty('--race-color', colors[index]);
+    });
     stageRivals(drivers, raceNumber, buggy);
     raceLog.startRace(raceNumber, drivers);
     countdownRemaining = countdownDuration;

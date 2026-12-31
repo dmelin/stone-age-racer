@@ -124,10 +124,16 @@ h1 span { color: #ffaf52; }
 }
 .standings th, .standings td { padding: 2px 6px; }
 .standings thead { color: #ffe2af; font-size: 9px; letter-spacing: .08em; }
-.standings tbody th { color: #ffaf52; text-align: left; }
-.standings [data-model="standard"] th { color: #ddc28a; }
-.standings [data-model="speedster"] th { color: #ff9a54; }
-.standings [data-model="heavy"] th { color: #b7c8ce; }
+.standings tbody th { color: #fff3da; text-align: left; }
+.standings tbody th::before {
+  content: "";
+  display: inline-block;
+  width: .66em;
+  height: .66em;
+  margin-right: .55em;
+  border-radius: 50%;
+  background: var(--race-color, #ffaf52);
+}
 .series-status, #race-results {
   margin: 0;
   padding: 6px 9px;
