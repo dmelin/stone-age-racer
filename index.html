@@ -14,10 +14,16 @@
     <div id="start-countdown" class="start-countdown" role="status" aria-atomic="true" hidden></div>
     <header class="masthead">
       <div>
-        <p class="eyebrow"><span class="live-dot"></span> SHAKEDOWN / DIRT LOOP</p>
+        <p class="eyebrow"><span class="live-dot"></span> SHAKEDOWN / <span id="track-name">DIRT LOOP</span></p>
         <h1>STONE AGE<br>RACER<span>.</span></h1>
       </div>
       <form id="race-setup" class="race-setup" hidden>
+        <label class="opponent-picker" for="track-select">Track
+          <select id="track-select" name="track">
+            <option value="dirt">Dirt Loop</option>
+            <option value="eight">The Eight</option>
+          </select>
+        </label>
         <fieldset>
           <legend>Choose your vehicle</legend>
           <div id="vehicle-choices" class="vehicle-choices"></div>

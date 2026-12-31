@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { coastDizzy, hitLargeRocks, rideOverRocks, updateRockRecovery } from './driving.js';
 import { angleDelta } from './race-presentation.js';
-import { containBuggy, isOnTrack, trackPosition } from './track.js';
+import { containBuggy, finishMeter, isOnTrack, trackPosition } from './track.js';
 
 const sideSteps = [4.75, 5.85, 6.7];
 const forwardSteps = [7, 10.5, 14, 17.5, 22, 27, 33];
@@ -65,7 +65,7 @@ export function makeParking(rocks, drivers) {
     step(driver, dt) {
       let state = states.get(driver);
       if (!state) {
-        if (!driver.autopilot) driver.distance = 0;
+        if (!driver.autopilot) driver.distance = finishMeter;
         state = { spot: null, route: null, meters: 0, retry: 0, waiting: 0, parked: false };
         states.set(driver, state);
       }

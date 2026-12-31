@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { randomFrom } from './buggy.js';
 import { makeRollingBoulders } from './rolling-boulders.js';
+import { isEight, isOnTrack } from './track.js';
 
 const random = randomFrom(1729);
 
@@ -98,11 +99,14 @@ export function makeGround(scene, tireTracks) {
       pose.rotation.set(random(), random() * 6.28, random());
       pose.scale.set(r * 1.33, r * .74, r);
       pose.updateMatrix();
-      stones.setMatrixAt(group * 3 + i, pose.matrix);
-      stones.setColorAt(group * 3 + i, color.set(0x9b947e).multiplyScalar(.78 + random() * .35));
+      const shade = .78 + random() * .35;
+      if (isEight && (Math.hypot(pose.position.x, pose.position.z) < 14 || isOnTrack(pose.position.x, pose.position.z))) continue;
+      stones.setMatrixAt(rocks.length, pose.matrix);
+      stones.setColorAt(rocks.length, color.set(0x9b947e).multiplyScalar(shade));
       rocks.push({ x: pose.position.x, z: pose.position.z, radius: r * 1.16, height: r * 1.08 });
     }
   });
+  stones.count = rocks.length;
   stones.castShadow = stones.receiveShadow = true;
   grass.receiveShadow = true;
   scene.add(grass, stones);

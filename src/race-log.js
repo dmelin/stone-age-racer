@@ -10,7 +10,7 @@ function readStoredEvents() {
   }
 }
 
-export function makeRaceLog() {
+export function makeRaceLog(track = 'dirt') {
   const events = readStoredEvents();
   const session = new Date().toISOString();
   let time = 0;
@@ -22,7 +22,7 @@ export function makeRaceLog() {
   const stopped = new Map();
 
   function write(event, data = {}) {
-    events.push({ session, series, race, time: +time.toFixed(3), event, ...data });
+    events.push({ session, series, race, track, time: +time.toFixed(3), event, ...data });
     if (events.length > maxEvents) events.splice(0, events.length - maxEvents);
     dirty = true;
   }

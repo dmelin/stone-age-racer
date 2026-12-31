@@ -1,19 +1,19 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { randomFrom } from './buggy.js';
-import { trackLength, trackPosition } from './track.js';
+import { finishMeter, isEight, trackLength, trackPosition } from './track.js';
 
 const opening = 3.10;
 
-function makeGate(fraction) {
-  const meter = fraction * trackLength;
+function makeGate(meter) {
   const center = trackPosition(meter, 0, new T.Vector3());
   const forward = trackPosition(meter + .25, 0, new T.Vector3())
     .sub(trackPosition(meter - .25, 0, new T.Vector3())).normalize();
   return { meter, center, forward, right: new T.Vector3(-forward.z, 0, forward.x) };
 }
 
-const gates = [0, .28, .49, .69, .88].map(makeGate);
+const gates = [finishMeter, ...(isEight ? [.23, .435, .565, .81] : [.28, .49, .69, .88])
+  .map(fraction => fraction * trackLength)].map(makeGate);
 export const gateCount = gates.length;
 
 export function distanceToCheckpoint(distance) {

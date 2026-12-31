@@ -1,15 +1,15 @@
 import * as T from 'three';
 import { randomFrom } from './buggy.js';
-import { halfWidth, trackPosition } from './track.js';
+import { crossoverMeter, halfWidth, isEight, trackPosition } from './track.js';
 
-const bumps = [
+const bumps = (isEight ? [] : [
   {
     meter: 20, radius: .12, crest: .27, bank: 1.65, runout: 1.58, name: 'thin'
   },
   {
     meter: 143, radius: .285, crest: .64, bank: 3.05, runout: .68, name: 'thick'
   }
-].map((spec, i) => {
+]).map((spec, i) => {
   const center = trackPosition(spec.meter, 0, new T.Vector3());
   const forward = trackPosition(spec.meter + .5, 0, new T.Vector3())
     .sub(trackPosition(spec.meter - .5, 0, new T.Vector3())).normalize();
@@ -17,6 +17,32 @@ const bumps = [
 });
 
 const logReach = halfWidth + .61;
+const crossover = crossoverMeter === null ? null : (() => {
+  const center = trackPosition(crossoverMeter, 0, new T.Vector3());
+  const forward = trackPosition(crossoverMeter + .5, 0, new T.Vector3())
+    .sub(trackPosition(crossoverMeter - .5, 0, new T.Vector3())).normalize();
+  return { center, forward, right: new T.Vector3(-forward.z, 0, forward.x) };
+})();
+
+function crossoverHeight(x, z) {
+  if (!crossover) return 0;
+  const dx = x - crossover.center.x, dz = z - crossover.center.z;
+  if (dx * dx + dz * dz > 15 ** 2) return 0;
+  const along = dx * crossover.forward.x + dz * crossover.forward.z;
+  const signedAcross = dx * crossover.right.x + dz * crossover.right.z;
+  const across = Math.abs(signedAcross);
+  if (across > 3.46) return 0;
+  const width = 1 - T.MathUtils.smoothstep(across, 2.64, 3.46);
+  const crest = -4.70 + .074 * Math.sin(signedAcross * 2.45) + .043 * Math.cos(signedAcross * 5.1);
+  if (along < crest) {
+    const rise = T.MathUtils.clamp((along + 13.55) / 8.82, 0, 1);
+    const lip = 1 - T.MathUtils.smoothstep(along, crest - .055, crest);
+    return 2.06 * rise ** 1.49 * lip * width;
+  }
+  if (along <= 4.7 || along > 12.5) return 0;
+  const catchBank = T.MathUtils.smoothstep(along, 4.7, 6.7) * (1 - T.MathUtils.smoothstep(along, 7.2, 12.5));
+  return .53 * catchBank * width;
+}
 
 function bankHeight(bump, distance, across, detail = false) {
   const drift = bankCrest(bump, across);
@@ -37,7 +63,7 @@ function logRadius(bump, across) {
 }
 
 function groundHeight(x, z, includeLogs) {
-  let height = 0;
+  let height = crossoverHeight(x, z);
   for (const bump of bumps) {
     const dx = x - bump.center.x, dz = z - bump.center.z;
     if (dx * dx + dz * dz > 25) continue;
@@ -55,10 +81,16 @@ function groundHeight(x, z, includeLogs) {
   return height;
 }
 
-export const roadMounds = { meters: bumps.map(bump => bump.meter), heightAt: (x, z) => groundHeight(x, z, false) };
+export const roadMounds = {
+  meters: crossover
+    ? [-11, -7, -4.7, 4.7, 8, 11].map(offset => crossoverMeter + offset)
+    : bumps.map(bump => bump.meter),
+  heightAt: (x, z) => groundHeight(x, z, false)
+};
 export const roadHeightAt = (x, z) => groundHeight(x, z, true);
 
 export function roadBumpAt(x, z) {
+  if (crossoverHeight(x, z) > .035) return 'crossover';
   for (const bump of bumps) {
     const dx = x - bump.center.x, dz = z - bump.center.z;
     const distance = dx * bump.forward.x + dz * bump.forward.z;

@@ -13,7 +13,7 @@ import { shuffledRaceColors } from './race-colors.js';
 import { makeRacePresentation } from './race-presentation.js';
 import { makeRoadBumps, roadMounds } from './road-bumps.js';
 import { lapsPerRace, racesPerSeries, restartDelay, stageRivals } from './race-series.js';
-import { containBuggy, makeTrack, startingYaw, trackPosition } from './track.js';
+import { containBuggy, makeTrack, startingYaw, trackId, trackPosition } from './track.js';
 import { makeFocus } from './focus.js';
 import { makeWheelSpray } from './wheel-spray.js';
 import { makeTireTracks } from './tire-tracks.js';
@@ -82,7 +82,7 @@ function start(renderer) {
   const drivers = [];
   let rivals = [], entries = [];
   const parking = makeParking(rocks, drivers);
-  const raceLog = makeRaceLog();
+  const raceLog = makeRaceLog(trackId);
   for (const driver of garage) driver.report = (event, data) => raceLog.write(event, { car: driver.number, ...data });
   const presentation = makeRacePresentation(garage);
   const main = document.querySelector('main');
@@ -112,6 +112,13 @@ function start(renderer) {
   birdCameraButton.hidden = !checkpointBird;
   birdCameraButton.setAttribute('aria-pressed', String(birdCamera));
   const setup = document.querySelector('#race-setup');
+  const trackSelect = document.querySelector('#track-select');
+  const opponentSelect = document.querySelector('#opponents');
+  trackSelect.value = trackId;
+  document.querySelector('#track-name').textContent = trackId === 'eight' ? 'THE EIGHT' : 'DIRT LOOP';
+  const requestedOpponents = options.get('opponents');
+  if (['1', '2', '3', '4', '5'].includes(requestedOpponents)) opponentSelect.value = requestedOpponents;
+  const requestedVehicle = options.get('vehicle');
   const vehicleChoices = document.querySelector('#vehicle-choices');
   const racePanel = document.querySelector('#race-panel');
   const resumeButton = document.querySelector('#resume-race');
@@ -123,7 +130,7 @@ function start(renderer) {
     radio.type = 'radio';
     radio.name = 'vehicle';
     radio.value = model;
-    radio.defaultChecked = model === 'heavy';
+    radio.defaultChecked = model === (Object.hasOwn(vehicleTypes, requestedVehicle) ? requestedVehicle : 'heavy');
     const card = document.createElement('span');
     const title = document.createElement('strong');
     title.textContent = name;
@@ -383,6 +390,15 @@ function start(renderer) {
   birdCameraButton.addEventListener('click', toggleBirdCamera);
   spectateButton.addEventListener('click', watchNext);
   setup.addEventListener('submit', startPlayerRace);
+  trackSelect.addEventListener('change', () => {
+    const form = new FormData(setup);
+    const next = new URL(location.href);
+    if (trackSelect.value === 'eight') next.searchParams.set('track', 'eight');
+    else next.searchParams.delete('track');
+    next.searchParams.set('vehicle', form.get('vehicle'));
+    next.searchParams.set('opponents', form.get('opponents'));
+    location.assign(next);
+  });
   resumeButton.addEventListener('click', () => setPaused(false));
   document.querySelector('#race-log').addEventListener('click', () => raceLog.download());
   resetButton.addEventListener('click', event => {

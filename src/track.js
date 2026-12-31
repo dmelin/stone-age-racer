@@ -3,13 +3,25 @@ import * as T from 'three';
 export const halfWidth = 3.05;
 const fenceOffset = halfWidth + 5;
 const loopScale = 1.8;
-const loop = new T.CatmullRomCurve3([
+export const trackId = new URLSearchParams(globalThis.location?.search ?? '').get('track') === 'eight'
+  ? 'eight' : 'dirt';
+export const isEight = trackId === 'eight';
+const dirtPoints = [
   [0, 0], [-1, 8], [-7, 13], [-16, 11], [-19, 4], [-13, -1],
   [-16, -8], [-12, -15], [-3, -16], [3, -11], [1, -6]
-].map(([x, z]) => new T.Vector3(x * loopScale, 0, z * loopScale)), true, 'centripetal');
+].map(([x, z]) => new T.Vector3(x * loopScale, 0, z * loopScale));
+const points = isEight ? Array.from({ length: 64 }, (_, i) => {
+  const angle = 2 * Math.PI * i / 64;
+  return new T.Vector3(34 * Math.sin(angle), 0, 21 * Math.sin(2 * angle));
+}) : dirtPoints;
+const loop = new T.CatmullRomCurve3(points, true, 'centripetal');
 
-const sections = 320;
+const sections = isEight ? 480 : 320;
+if (isEight) loop.arcLengthDivisions = sections * 4;
 export const trackLength = loop.getLength();
+export const finishMeter = isEight ? 6.4 : 0;
+export const gridMeter = isEight ? -1.40 : -5.2;
+export const crossoverMeter = isEight ? trackLength / 2 : null;
 const dirtRepeats = Math.round(trackLength / 4.5);
 const samples = Array.from({ length: sections + 1 }, (_, i) => {
   const t = i / sections;
@@ -57,7 +69,9 @@ export function isInfield(x, z, clearance = 0) {
 }
 
 // Bridge the outside of recessed bends so the fence never crosses itself.
-const ordered = samples.slice(0, -1).map(sample => sample.fence).sort((a, b) => a.x - b.x || a.z - b.z);
+const ordered = samples.slice(0, -1).flatMap(sample => isEight
+  ? [sample.fence, sample.point.clone().addScaledVector(sample.outward, -fenceOffset)] : [sample.fence])
+  .sort((a, b) => a.x - b.x || a.z - b.z);
 function hullSide(points) {
   const side = [];
   for (const point of points) {
@@ -120,12 +134,18 @@ export function makeTrack(scene, tireTracks, mounds) {
   const columns = mounds ? 24 : 1;
   const stride = columns + 1;
   const point = new T.Vector3();
+  const textureDistance = new Float32Array(stride);
   rows.forEach((distance, row) => {
     for (let column = 0; column <= columns; column++) {
       const ratio = column / columns;
       trackPosition(distance, (ratio * 2 - 1) * halfWidth, point);
-      positions.push(point.x, .005 + (mounds?.heightAt(point.x, point.z) ?? 0), point.z);
-      uv.push(ratio, distance / trackLength * dirtRepeats);
+      const y = .005 + (mounds?.heightAt(point.x, point.z) ?? 0);
+      if (isEight && row > 0) {
+        const previous = ((row - 1) * stride + column) * 3;
+        textureDistance[column] += Math.hypot(point.x - positions[previous], y - positions[previous + 1], point.z - positions[previous + 2]);
+      }
+      positions.push(point.x, y, point.z);
+      uv.push(ratio, (isEight ? textureDistance[column] : distance) / trackLength * dirtRepeats);
       if (row + 1 < rows.length && column < columns) {
         const a = row * stride + column;
         indices.push(a, a + stride, a + 1, a + 1, a + stride, a + stride + 1);
