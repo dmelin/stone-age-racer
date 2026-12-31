@@ -117,12 +117,20 @@ function feather(parent, color, start, tip, width, normal = v(0, 1, 0), bend = 0
   const direction = tip.clone().sub(start);
   const lateral = new T.Vector3().crossVectors(direction, normal).normalize();
   const positions = [], indices = [];
-  const outline = [[0, .18], [.18, .66], [.39, .96], [.61, 1], [.80, .83], [.93, .48], [1, .035]];
+  const curve = Math.sin(start.x * 91 + start.y * 37 + tip.x * 28 + tip.z * 49);
+  const notchSide = curve > 0 ? 1 : -1;
+  const outline = [[0, .18], [.18, .66], [.39, .96], [.61, 1], [.74, .94], [.80, .87],
+    [.86, .75], [.925, .57], [.973, .33], [1, .035]];
   for (const [i, [t, section]] of outline.entries()) {
-    const center = start.clone().lerp(tip, t).addScaledVector(lateral, Math.sin(Math.PI * t) * bend);
-    positions.push(center.clone().addScaledVector(lateral, width * section * .93),
+    const center = start.clone().lerp(tip, t)
+      .addScaledVector(lateral, Math.sin(Math.PI * t) * bend + width * curve * t ** 3 * .32);
+    const notch = i === 5 && Math.abs(curve) > .42 ? .12 + Math.abs(curve) * .10 : 0;
+    const taper = .15 * curve * t;
+    positions.push(center.clone().addScaledVector(lateral,
+      width * section * (.92 + taper - (notchSide > 0 ? notch : 0))),
       center.clone().addScaledVector(normal, width * section * .18),
-      center.clone().addScaledVector(lateral, -width * section));
+      center.clone().addScaledVector(lateral,
+        -width * section * (1 - taper - (notchSide < 0 ? notch : 0))));
     if (i === outline.length - 1) continue;
     for (let side = 0; side < 2; side++) {
       const a = i * 3 + side;
@@ -235,6 +243,10 @@ export function makeCheckpointBirdModel(root) {
   const head = joint(body, 'Head', 0, .560, -.388);
   const jaw = joint(head, 'Lower bill', 0, .002, -.202);
   const tail = joint(body, 'Tail', 0, .32, .38);
+  const primaryReach = [1.12, 1.10, 1.03, 1.04, .94, .94, .84, .82, .72, .70, .60];
+  const primarySweep = [-.16, -.09, -.018, .075, .128, .226, .272, .381, .448, .537, .579];
+  const covertReach = [.56, .61, .54, .58, .50, .58, .53, .59, .54, .57, .51];
+  const secondaries = [.29, .327, .35, .346, .39, .403, .394, .458, .465, .509, .505, .551];
   const wings = [-1, 1].map(side => {
     const label = side < 0 ? 'Left' : 'Right';
     const wing = joint(body, label + ' shoulder', side * .157, .478, -.015);
@@ -243,21 +255,22 @@ export function makeCheckpointBirdModel(root) {
     const foot = joint(body, label + ' foot', side * .103, .216, .025);
     for (let i = 10; i >= 0; i--) {
       const t = i / 10;
-      const reach = 1.11 - t * .54;
-      const sweep = -.16 + .76 * t;
+      const reach = primaryReach[i];
+      const sweep = primarySweep[i];
       const base = side * (-.053 + .25 * t);
       feather(wrist, (i < 2 || i % 4 === 0) ? indigo : blue,
-        v(base, -.018, -.099 + t * .159), v(side * reach, -.068, sweep), .087 - t * .016, undefined, side * .073);
+        v(base, -.018, -.099 + t * .159), v(side * reach, -.068, sweep),
+        .091 - t * .016 + Math.sin(i * 2.4) * .006, undefined, side * (.058 + .025 * Math.sin(i * 1.73)));
       feather(wrist, i < 3 ? jade : jade.clone().lerp(blue, t * .58),
         v(base - side * .07, .018, -.086 + t * .126),
-        v(side * reach * .56, -.034, sweep * .69 + .036), .063, undefined, side * .037);
+        v(side * reach * covertReach[i], -.034, sweep * .69 + .036), .066, undefined, side * .037);
     }
     for (let i = 11; i >= 0; i--) {
       const t = i / 11;
       const start = .053 + t * .63;
-      const sweep = .31 + .23 * t;
+      const sweep = secondaries[i];
       feather(wing, i % 4 === 1 ? indigo : blue, v(side * start, -.017, .015 + t * .08),
-        v(side * (start + .17 + t * .07), -.070, sweep), .065);
+        v(side * (start + .17 + t * .07 + Math.cos(i * 2.4) * .017), -.070, sweep), .068);
       feather(wing, i % 3 ? gold : gold.clone().lerp(coral, .26), v(side * (start - .022), .018, -.010),
         v(side * (start + .145), -.026, sweep * .65), .055);
       feather(wing, i % 2 ? coral : red, v(side * (start - .024), .026, -.037),
@@ -272,10 +285,11 @@ export function makeCheckpointBirdModel(root) {
   });
   lowerBill(jaw);
   inset(jaw, dark, v(0, -.025, -.244), [.078, .019, .19]);
+  const tailLengths = [.835, .966, 1.058, 1.128, 1.043, .987, .813];
   for (let i = -3; i <= 3; i++) {
     feather(tail, [blue, indigo, coral, gold, coral, indigo, blue][i + 3],
-      v(i * .029, .029, .013), v(i * .088, -.17 + Math.abs(i) * .035, 1.12 - Math.abs(i) * .095),
-      .073, undefined, i * .027);
+      v(i * .029, .029, .013), v(i * .084 + .016 * Math.sin(i * 2), -.17 + Math.abs(i) * .035, tailLengths[i + 3]),
+      .075 + .004 * Math.cos(i * 2), undefined, i * .028);
   }
   for (const [i, color] of [blue, jade, coral].entries()) {
     feather(head, color, v(0, .157, -.052), v((i - 1) * .044, .245 + i * .018, .236 + i * .026), .033);

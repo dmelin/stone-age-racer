@@ -2,7 +2,7 @@ import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeCheckpointBirdModel } from './checkpoint-bird-model.js';
 
-export function startBirdStudy(renderer, viewport) {
+export function startBirdStudy(renderer, viewport, fromAbove = false) {
   const scene = new T.Scene();
   scene.background = new T.Color(0xc9beac);
   scene.fog = new T.Fog(0xc9beac, 8, 24);
@@ -31,11 +31,11 @@ export function startBirdStudy(renderer, viewport) {
   viewport.appendChild(renderer.domElement);
   const camera = new T.PerspectiveCamera(32, 1, .05, 32);
   const target = new T.Vector3(0, .40, -.03);
-  const direction = new T.Vector3(-.42, .47, -.77).normalize();
+  const direction = (fromAbove ? new T.Vector3(0, 1, -.10) : new T.Vector3(-.42, .47, -.77)).normalize();
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.copy(target);
   controls.enablePan = false;
-  controls.minPolarAngle = .23;
+  controls.minPolarAngle = .07;
   controls.maxPolarAngle = Math.PI * .51;
   controls.minDistance = .9;
   controls.maxDistance = 16;

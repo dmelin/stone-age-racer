@@ -461,3 +461,11 @@ Checked the live study from front and side views, verified a 3.75-unit span with
 Each perch faces the next perch in checkpoint order. The bird turns into that heading during the descent and keeps it for the next launch. Takeoff shakes a small dust burst off the rock and releases five tumbling feathers. The dust uses the existing wheel particle renderer with the arch surface as its starting height.
 
 Checked all five headings and launches, including the lap wrap. An airborne retarget produces no additional burst. Verified the effect from the normal race camera.
+
+## 44 · Feather edges from above
+
+> the feather ends on the birds are so even they seem cut with scissors.. check the bird from above and you'll see it
+
+From above, the wing and tail tips lined up in nearly straight rows. Staggered the lengths of the primary feathers, secondary feathers, coverts, and tail feathers. Individual tips now have rounded profiles with an asymmetric curve and occasional small notches. The feathers still share the bird's skinned mesh and rig.
+
+Compared the silhouettes in the live bird study. The local `?bird=study&view=top` URL opens directly from above.
