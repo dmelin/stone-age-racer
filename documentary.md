@@ -409,3 +409,13 @@ Verified that the fins are part of the main connected surface, sampled their hei
 A small feathered flier perches on the start arch. Its teal and coral plumage and pale wing flashes make it visible from the racing camera. It takes off when the player's ordered checkpoint advances, flies directly to the next arch, and folds its wings there. A raycast finds the top of each perch on the actual rock mesh. It returns to the start arch on the lap loop and stays there when the player finishes.
 
 Checked the perch from the live start screen, drove through the start arch, and tested all five flights and mid-flight retargeting. The five arch hops took about 0.54 to 1.03 seconds.
+
+## 38 · Bird silhouette and flight arc
+
+> here's our bird. it needs to face the path the cars comes from, so it "knows" when to take off
+>
+> when it takes off.. it should take off almost straight up, as if it spreads its wings and jumps at the same time, then fly to the next arc in an.. arc motion.. before it comes down and settles
+
+The reference guided the red body, hooked beak, cream ruff, multicolored wing layers, and long tail. At each perch the bird looks toward a point on the approaching stretch of road. The player's checkpoint crossing triggers a small hop with the wings opening and the beak briefly parting. The bird gains height before it turns and builds forward speed. It glides over the middle of the arc, slows above the next perch, extends its feet, and folds its wings on touchdown.
+
+Checked the new silhouette in the live game and drove through the start arch. A flight simulation verified upstream-facing perches, a steep initial climb, and controlled arrivals on all five hops. Flight times remain about half a second to one second on this track.
