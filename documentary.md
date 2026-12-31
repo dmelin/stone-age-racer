@@ -399,3 +399,13 @@ Reviewed the closed mouth and the shoulder midway through and at full bend in a 
 Seven swept fins now grow from the same connected surface as the back. The center fins are taller and the smaller fins taper toward the neck and tail. The fins use the existing spine weights and have a darker tint near their tips.
 
 Verified that the fins are part of the main connected surface, sampled their heights, and checked the silhouette from the race camera.
+
+## 37 · Checkpoint bird
+
+> right... what we need now\.. is a prehistoric bird.. that sits on the arc at start.. and flies to the next arc the player needs to pass through.. and then the next.. so two things:
+>
+> it needs to small but big enough to be noticeable.. it needs to fly FAST to the next arc.
+
+A small feathered flier perches on the start arch. Its teal and coral plumage and pale wing flashes make it visible from the racing camera. It takes off when the player's ordered checkpoint advances, flies directly to the next arch, and folds its wings there. A raycast finds the top of each perch on the actual rock mesh. It returns to the start arch on the lap loop and stays there when the player finishes.
+
+Checked the perch from the live start screen, drove through the start arch, and tested all five flights and mid-flight retargeting. The five arch hops took about 0.54 to 1.03 seconds.

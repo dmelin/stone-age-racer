@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { makeArchVines } from './arch-vines.js';
 import { gateCount, makeArches, makeLapTracker, recordCrossing } from './checkpoints.js';
+import { makeCheckpointBird } from './checkpoint-bird.js';
 import { makeDizzyMarkers } from './dizzy-markers.js';
 import { bumpCars, coastDizzy, driveRival, groundSpeedFactor, hitLargeRocks, makeDriver, resetDriver, resetRival, rideOverRocks, steerPlayer, updateRockRecovery } from './driving.js';
 import { makeGround } from './ground.js';
@@ -64,6 +65,7 @@ function start(renderer) {
   makeRoadBumps(scene);
   const archSurfaces = [];
   rocks.push(...makeArches(scene, surface => archSurfaces.push(surface)));
+  const checkpointBird = playerEnabled ? makeCheckpointBird(scene, archSurfaces) : null;
   const leafDebris = makeLeafDebris(scene);
   const habitat = makeDinoHabitat();
   const foliage = makeFoliage(scene, leafDebris, habitat.foodPositions);
@@ -192,6 +194,7 @@ function start(renderer) {
     drivers.length = 0;
     entries = [];
     for (const driver of garage) driver.root.visible = false;
+    checkpointBird?.reset();
     spray.reset();
     setup.hidden = false;
     racePanel.hidden = true;
@@ -234,6 +237,7 @@ function start(renderer) {
     parking.reset();
     foliage.reset();
     dinosaur.reset();
+    checkpointBird?.reset();
     follow.copy(watched().root.position);
     vines.reset();
     leafDebris.reset();
@@ -378,6 +382,7 @@ function start(renderer) {
   function step(dt) {
     presentation.capture();
     dinosaur.step(drivers, dt);
+    if (!paused) checkpointBird?.step(dt);
     if (ready || paused || countdownRemaining > 0) {
       foliage.step([], dt);
       return;
@@ -445,6 +450,7 @@ function start(renderer) {
       const laps = progress.laps;
       recordCrossing(progress, driver.root.position);
       if (progress.nextGate !== gate) {
+        if (driver === buggy && progress.laps < lapsPerRace) checkpointBird.follow(progress.nextGate);
         raceLog.write('checkpoint', { car: driver.number, gate: gate + 1 });
         if (gate === 0) {
           const time = raceLog.time();
