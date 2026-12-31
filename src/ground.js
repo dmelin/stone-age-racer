@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { randomFrom } from './buggy.js';
+import { makeRollingBoulders } from './rolling-boulders.js';
 
 const random = randomFrom(1729);
 
@@ -105,5 +106,5 @@ export function makeGround(scene, tireTracks) {
   stones.castShadow = stones.receiveShadow = true;
   grass.receiveShadow = true;
   scene.add(grass, stones);
-  return rocks;
+  return { rocks, boulders: makeRollingBoulders(stones, rocks) };
 }

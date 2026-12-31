@@ -469,3 +469,15 @@ Checked all five headings and launches, including the lap wrap. An airborne reta
 From above, the wing and tail tips lined up in nearly straight rows. Staggered the lengths of the primary feathers, secondary feathers, coverts, and tail feathers. Individual tips now have rounded profiles with an asymmetric curve and occasional small notches. The feathers still share the bird's skinned mesh and rig.
 
 Compared the silhouettes in the live bird study. The local `?bird=study&view=top` URL opens directly from above.
+
+## 45 · Rolling boulders and parked-car recovery
+
+> when a car hits a boulder, move the boulder (roll it) based on collision direction, speed  and vehicle weight
+>
+> just witnessed ai waste a lot of time getting by my parked car instead of either push my car or cut through sand
+
+Loose boulders now take an impulse along the contact normal. The same vehicle mass values used for car collisions affect the impulse, and bigger boulders resist movement more. A rolling boulder tumbles as it travels, loses speed to ground resistance, and updates the position used by collisions and AI. Loose boulders reset between races. The rock-hit log includes roll speed.
+
+Rivals can consider a wider sand line around stationary traffic. A close rival checks the path it can steer through from its current position and keeps moving slowly on a clear bypass. If the route is tight and the contact path is clear, a car with enough mass can make a short nudge before reconsidering the pass.
+
+In matched head-on impacts the Heavy rolled the test boulder about 3 metres and the Speedster about 0.7 metres. A sand pass cleared a parked car in 1.35 seconds. The Heavy nudged past a closer blocker in 2.29 seconds. In an artificial rock corridor the Heavy moved the blocker before backing up to replan. The production build and live race start passed.

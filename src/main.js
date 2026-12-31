@@ -61,7 +61,7 @@ function start(renderer) {
   scene.add(sun, sun.target);
 
   const tireTracks = makeTireTracks(renderer);
-  const rocks = makeGround(scene, tireTracks);
+  const { rocks, boulders } = makeGround(scene, tireTracks);
   makeTrack(scene, tireTracks, roadMounds);
   makeRoadBumps(scene);
   const archSurfaces = [];
@@ -204,6 +204,7 @@ function start(renderer) {
     entries = [];
     for (const driver of garage) driver.root.visible = false;
     checkpointBird?.reset();
+    boulders.reset();
     spray.reset();
     setup.hidden = false;
     racePanel.hidden = true;
@@ -242,6 +243,7 @@ function start(renderer) {
     }
     speedFactor = 1;
     tireTracks.reset();
+    boulders.reset();
     spray.reset();
     parking.reset();
     foliage.reset();
@@ -421,6 +423,7 @@ function start(renderer) {
       raceStep(dt);
     }
     for (const driver of drivers) tireTracks.record(driver);
+    boulders.step(dt);
     spray.step(dt);
     foliage.step(drivers, dt);
     vines.step(drivers, dt);
