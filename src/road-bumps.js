@@ -23,30 +23,35 @@ const crossover = crossoverMeter === null ? null : (() => {
     .sub(trackPosition(crossoverMeter - .5, 0, new T.Vector3())).normalize();
   const right = new T.Vector3(-forward.z, 0, forward.x);
   const log = {
-    center: center.clone().addScaledVector(forward, -4.90).setY(1.34),
-    forward, right, radius: .38, seed: 8.3, name: 'crossover'
+    center: center.clone().addScaledVector(forward, -5.23).setY(1.15),
+    forward, right, radius: .435, seed: 8.3, name: 'crossover'
   };
   return { center, forward, right, log };
 })();
 
-function crossoverHeight(x, z) {
-  if (!crossover) return 0;
-  const dx = x - crossover.center.x, dz = z - crossover.center.z;
-  if (dx * dx + dz * dz > 15 ** 2) return 0;
-  const along = dx * crossover.forward.x + dz * crossover.forward.z;
-  const signedAcross = dx * crossover.right.x + dz * crossover.right.z;
+function crossingBank(along, signedAcross) {
   const across = Math.abs(signedAcross);
-  if (across > 3.46) return 0;
-  const width = 1 - T.MathUtils.smoothstep(across, 2.64, 3.46);
-  const crest = -4.70 + .074 * Math.sin(signedAcross * 2.45) + .043 * Math.cos(signedAcross * 5.1);
-  if (along < crest) {
-    const rise = T.MathUtils.clamp((along + 13.55) / 8.82, 0, 1);
-    const lip = 1 - T.MathUtils.smoothstep(along, crest - .055, crest);
-    return 1.98 * rise ** 1.47 * lip * width;
+  const apron = 4.77 + .17 * Math.sin(along * .64 + signedAcross * .58);
+  if (across >= apron) return 0;
+  const width = 1 - T.MathUtils.smoothstep(across, 2.40, apron);
+  const crest = -5.18 + .09 * Math.sin(signedAcross * 1.76) + .037 * Math.cos(signedAcross * 5.1);
+  if (along < -3.64) {
+    const rise = T.MathUtils.clamp((along + 13.82) / 8.63, 0, 1);
+    const face = 1 - T.MathUtils.smoothstep(along, crest, -3.64);
+    const rough = .046 * Math.sin(along * 2.9 + signedAcross * 2.5) * Math.sin(signedAcross * 3.4 - along * .53);
+    return (2.035 + rough) * rise ** 1.52 * face * width;
   }
   if (along <= 4.7 || along > 12.5) return 0;
   const catchBank = T.MathUtils.smoothstep(along, 4.7, 6.7) * (1 - T.MathUtils.smoothstep(along, 7.2, 12.5));
   return .53 * catchBank * width;
+}
+
+function crossoverHeight(x, z) {
+  if (!crossover) return 0;
+  const dx = x - crossover.center.x, dz = z - crossover.center.z;
+  if (dx * dx + dz * dz > 16 ** 2) return 0;
+  return crossingBank(dx * crossover.forward.x + dz * crossover.forward.z,
+    dx * crossover.right.x + dz * crossover.right.z);
 }
 
 function bankHeight(bump, distance, across, detail = false) {
@@ -96,7 +101,7 @@ function groundHeight(x, z, includeLogs) {
 
 export const roadMounds = {
   meters: crossover
-    ? [-11, -7, -4.7, 4.7, 8, 11].map(offset => crossoverMeter + offset)
+    ? [-13, -9, -5.3, 4.7, 8, 11].map(offset => crossoverMeter + offset)
     : bumps.map(bump => bump.meter),
   heightAt: (x, z) => groundHeight(x, z, false)
 };
@@ -115,12 +120,12 @@ export function roadBumpAt(x, z) {
   return null;
 }
 
-function barkTexture() {
+function barkTexture(rugged = false) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#937357';
+  ctx.fillStyle = rugged ? '#65513d' : '#937357';
   ctx.fillRect(0, 0, 256, 128);
   const random = randomFrom(72);
   for (let i = 0; i < 1450; i++) {
@@ -130,11 +135,57 @@ function barkTexture() {
     ctx.fillRect(x, y, length, .40 + random() * 2.0);
     if (x + length > 256) ctx.fillRect(x - 256, y, length, .7);
   }
+  if (rugged) {
+    ctx.lineJoin = 'round';
+    for (let i = 0; i < 180; i++) {
+      const x = random() * 256, y = random() * 128;
+      const reach = 6 + random() * 29;
+      const shift = (random() - .5) * 7;
+      ctx.strokeStyle = i % 4 === 0 ? '#b495676c' : '#30251db0';
+      ctx.lineWidth = .4 + random() ** 2 * 1.9;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + reach * .29, y + shift * .14);
+      ctx.lineTo(x + reach * .57, y + shift);
+      ctx.lineTo(x + reach, y + shift * .68);
+      ctx.stroke();
+    }
+  }
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
   map.wrapS = map.wrapT = T.RepeatWrapping;
   map.anisotropy = 4;
   return map;
+}
+
+function makeCrossingEarth(scene, material) {
+  const columns = 48, rows = 132, stride = columns + 1;
+  const vertices = [], colors = [], indices = [];
+  const color = new T.Color(), dark = new T.Color(0x92633d), light = new T.Color(0xc8915a);
+  for (let row = 0; row <= rows; row++) {
+    const along = -14.9 + row / rows * 27.8;
+    for (let column = 0; column <= columns; column++) {
+      const across = -5.07 + column / columns * 10.14;
+      const height = crossingBank(along, across);
+      vertices.push(across, height - .024, -along);
+      const fleck = .49 + .19 * Math.sin(along * 16.3 + across * 19.1) * Math.cos(across * 14.3 - along * 4.3);
+      color.copy(dark).lerp(light, fleck).toArray(colors, (row * stride + column) * 3);
+      if (row === rows || column === columns) continue;
+      const a = row * stride + column;
+      indices.push(a, a + 1, a + stride, a + 1, a + stride + 1, a + stride);
+    }
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const earth = new T.Mesh(geometry, material);
+  earth.name = 'Crossover earth bank';
+  earth.position.copy(crossover.center);
+  earth.rotation.y = Math.atan2(-crossover.forward.x, -crossover.forward.z);
+  earth.castShadow = earth.receiveShadow = true;
+  scene.add(earth);
 }
 
 function logMeshes(bump, bark, endgrain) {
@@ -203,12 +254,13 @@ function logMeshes(bump, bark, endgrain) {
 }
 
 export function makeRoadBumps(scene) {
-  const bark = new T.MeshStandardMaterial({ roughness: .97, color: 0xc3ac91, map: barkTexture() });
+  const bark = new T.MeshStandardMaterial({ roughness: .97, color: 0xc3ac91, map: barkTexture(Boolean(crossover)) });
   const endgrain = new T.MeshStandardMaterial({ roughness: .93, vertexColors: true });
   const clod = new T.MeshStandardMaterial({ roughness: 1, flatShading: true });
   const chip = new T.IcosahedronGeometry(1, 0);
   const pose = new T.Object3D();
   const color = new T.Color();
+  if (crossover) makeCrossingEarth(scene, new T.MeshStandardMaterial({ roughness: 1, vertexColors: true }));
   for (const bump of crossover ? [crossover.log] : bumps) {
     const group = new T.Group();
     group.position.copy(bump.center);
@@ -216,13 +268,13 @@ export function makeRoadBumps(scene) {
     group.add(...logMeshes(bump, bark, endgrain));
 
     const crossingLog = bump === crossover?.log;
-    const debris = new T.InstancedMesh(chip, clod, crossingLog ? 67 : 31);
+    const debris = new T.InstancedMesh(chip, clod, crossingLog ? 143 : 31);
     const random = randomFrom(Math.floor(bump.seed * 100));
     for (let i = 0; i < debris.count; i++) {
       const sign = i % 2 ? 1 : -1;
-      const across = sign * (1.85 + random() ** .65 * 1.63);
-      const distance = crossingLog ? .18 - random() ** 1.26 * 8.5 : (random() - .56) * 2.75;
-      const scale = .031 + random() ** 2 * .082;
+      const across = sign * (crossingLog ? 2.0 + random() ** .80 * 2.60 : 1.85 + random() ** .65 * 1.63);
+      const distance = crossingLog ? .80 - random() ** 1.42 * 9.2 : (random() - .56) * 2.75;
+      const scale = .031 + random() ** 2 * (crossingLog ? .15 : .082);
       const sweep = crossingLog ? crossoverHeight(
         bump.center.x + bump.right.x * across + bump.forward.x * distance,
         bump.center.z + bump.right.z * across + bump.forward.z * distance

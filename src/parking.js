@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { coastDizzy, hitLargeRocks, rideOverRocks, updateRockRecovery } from './driving.js';
+import { coastAirborne, coastDizzy, hitLargeRocks, rideOverRocks, updateRockRecovery } from './driving.js';
 import { angleDelta } from './race-presentation.js';
 import { containBuggy, finishMeter, isOnTrack, trackPosition } from './track.js';
 
@@ -68,6 +68,14 @@ export function makeParking(rocks, drivers) {
         if (!driver.autopilot) driver.distance = finishMeter;
         state = { spot: null, route: null, meters: 0, retry: 0, waiting: 0, parked: false };
         states.set(driver, state);
+      }
+      if (driver.airborne) {
+        updateRockRecovery(driver, dt);
+        coastAirborne(driver, rocks, dt);
+        state.route = state.spot = null;
+        state.parked = false;
+        state.retry = 0;
+        return;
       }
       if (state.parked) {
         driver.velocity.set(0, 0, 0);

@@ -23,11 +23,11 @@ export function steerPlayer(driver, throttle, turn, drifting, dt) {
   const sidewaysSpeed = velocity.dot(playerRight);
 
   driver.steering = T.MathUtils.damp(driver.steering, turn, 19 + handling * 3, dt);
-  if (throttle && !driver.airborne) {
+  if (throttle) {
     const braking = forwardSpeed * throttle < -.12;
     forwardSpeed += throttle * (braking ? 21 + handling * 2 : throttle > 0 ? 8.6 : 5.2) * dt;
   }
-  forwardSpeed *= Math.exp(-(driver.airborne ? .12 : drifting ? .73 : throttle ? .28 : 1.05) * dt);
+  forwardSpeed *= Math.exp(-(drifting ? .73 : throttle ? .28 : 1.05) * dt);
   forwardSpeed = T.MathUtils.clamp(forwardSpeed, -5.3, driver.topSpeed);
 
   const speed = Math.abs(forwardSpeed);
@@ -36,7 +36,7 @@ export function steerPlayer(driver, throttle, turn, drifting, dt) {
     - .33 * T.MathUtils.smoothstep(speed, 9, driver.topSpeed);
   const handlingScale = 1 + handling * .09;
   const steeringRate = driver.steering * turnResponse * Math.sign(forwardSpeed)
-    * (drifting ? 3.05 : roadRate) * handlingScale * (driver.airborne ? .22 : 1);
+    * (drifting ? 3.05 : roadRate) * handlingScale;
   const heading = yaw + (steeringRate + driver.yawRate) * dt;
   const inSpin = Math.abs(driver.yawRate) > 1.4;
   root.rotation.y = heading;
@@ -46,7 +46,7 @@ export function steerPlayer(driver, throttle, turn, drifting, dt) {
   velocity.copy(playerForward).multiplyScalar(forwardSpeed).addScaledVector(playerRight, sidewaysSpeed);
   playerForward.set(-Math.sin(heading), 0, -Math.cos(heading));
   playerRight.set(Math.cos(heading), 0, -Math.sin(heading));
-  const grip = driver.airborne ? .45 : inSpin ? 2.1 : drifting ? 4.7 + handling * .5 : 25 + handling * 4;
+  const grip = inSpin ? 2.1 : drifting ? 4.7 + handling * .5 : 25 + handling * 4;
   const longitudinal = velocity.dot(playerForward);
   const lateral = velocity.dot(playerRight) * Math.exp(-grip * dt);
   velocity.copy(playerForward).multiplyScalar(longitudinal).addScaledVector(playerRight, lateral);
@@ -131,12 +131,28 @@ export function resetDriver(driver) {
 const wheelPoint = new T.Vector3();
 
 export function groundSpeedFactor(driver) {
+  if (driver.airborne) return 1;
   let offTrack = 0;
   for (const wheel of driver.wheels) {
     wheel.steer.getWorldPosition(wheelPoint);
     if (!isOnTrack(wheelPoint.x, wheelPoint.z)) offTrack++;
   }
   return (20 - offTrack) / 20;
+}
+
+export function coastAirborne(driver, rocks, dt, turn = 0) {
+  const { root, velocity } = driver;
+  root.position.addScaledVector(velocity, dt);
+  root.rotation.y += driver.yawRate * dt;
+  driver.steering = T.MathUtils.damp(driver.steering, driver.dizzy > 0 ? 0 : turn, 15, dt);
+  const rollSpeed = -Math.sin(root.rotation.y) * velocity.x - Math.cos(root.rotation.y) * velocity.z;
+  for (const wheel of driver.wheels) {
+    if (wheel.front) wheel.steer.rotation.y = driver.steering * .52;
+    wheel.spin.rotation.x -= rollSpeed * dt / (wheel.radius * driver.scale);
+  }
+  hitLargeRocks(driver, rocks);
+  rideOverRocks(driver, rocks, dt, 0, 0);
+  if (driver.dizzy > 0) tickDizzy(driver, dt);
 }
 
 export function rideOverRocks(driver, rocks, dt, pitch, roll) {
@@ -526,6 +542,19 @@ export function resetRival(rival) {
 
 export function driveRival(rival, rocks, dt, drivers = []) {
   updateRockRecovery(rival, dt);
+  if (rival.airborne) {
+    trackPosition(rival.distance, rival.line, probe);
+    trackPosition(rival.distance + .45, rival.line, ahead).sub(probe);
+    const tangentLength = Math.max(.12, ahead.length());
+    rival.distance += Math.max(0, rival.velocity.dot(ahead) * .45 / tangentLength ** 2) * dt;
+    if (rival.distance >= trackLength) {
+      rival.distance -= trackLength;
+      rival.routeLap++;
+    }
+    coastAirborne(rival, rocks, dt);
+    if (!rival.airborne) recoverRivalLanding(rival);
+    return;
+  }
   if (coastDizzy(rival, rocks, dt)) {
     rival.drift = T.MathUtils.damp(rival.drift, 0, 8, dt);
     rideOverRocks(rival, rocks, dt, 0, 0);
@@ -674,6 +703,39 @@ export function driveRival(rival, rocks, dt, drivers = []) {
     if (wheel.front) wheel.steer.rotation.y = steering;
   }
   rideOverRocks(rival, rocks, dt, 0, rival.drift * -.075);
+}
+
+function recoverRivalLanding(rival) {
+  const position = rival.root.position;
+  const yaw = rival.root.rotation.y;
+  // Only search the current branch, so landing over a crossing keeps route progress.
+  let best = Infinity;
+  const start = rival.distance;
+  for (let step = -6; step <= 6; step++) {
+    const meter = start + step * .7;
+    trackPosition(meter, 0, probe);
+    const distance = (position.x - probe.x) ** 2 + (position.z - probe.z) ** 2;
+    if (distance < best) {
+      best = distance;
+      rival.distance = meter;
+    }
+  }
+  if (rival.distance >= trackLength) {
+    rival.distance -= trackLength;
+    rival.routeLap++;
+  }
+  trackPosition(rival.distance, 0, probe);
+  trackPosition(rival.distance + .45, 0, ahead).sub(probe).normalize();
+  rival.line = T.MathUtils.clamp((position.x - probe.x) * ahead.z - (position.z - probe.z) * ahead.x, -4.4, 4.4);
+  trackPosition(rival.distance, rival.line, next);
+  rival.offset.subVectors(position, next).setY(0);
+  rival.passAngle = rival.laneAngle = rival.drift = 0;
+  rival.knock.set(0, 0, 0);
+  rival.speed = Math.max(0, rival.velocity.dot(ahead)) / groundSpeedFactor(rival);
+  aimRival(rival, next, 0);
+  rival.yawOffset = angleDelta(yaw, rival.heading);
+  rival.root.rotation.y = yaw;
+  rival.scanIn = 0;
 }
 
 function backOut(rival, rocks, dt) {
@@ -841,9 +903,13 @@ export function coastDizzy(driver, rocks, dt) {
     if (wheel.front) wheel.steer.rotation.y = T.MathUtils.damp(wheel.steer.rotation.y, 0, 9, dt);
   }
   hitLargeRocks(driver, rocks);
+  tickDizzy(driver, dt);
+  return true;
+}
+
+function tickDizzy(driver, dt) {
   driver.dizzy = Math.max(0, driver.dizzy - dt);
   if (driver.dizzy === 0) driver.report?.('stun-end', {});
-  return true;
 }
 
 export function updateRockRecovery(driver, dt) {

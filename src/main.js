@@ -3,7 +3,7 @@ import { makeArchVines } from './arch-vines.js';
 import { gateCount, makeArches, makeLapTracker, recordCrossing } from './checkpoints.js';
 import { makeCheckpointBird } from './checkpoint-bird.js';
 import { makeDizzyMarkers } from './dizzy-markers.js';
-import { bumpCars, coastDizzy, driveRival, groundSpeedFactor, hitLargeRocks, makeDriver, resetDriver, resetRival, rideOverRocks, steerPlayer, updateRockRecovery } from './driving.js';
+import { bumpCars, coastAirborne, coastDizzy, driveRival, groundSpeedFactor, hitLargeRocks, makeDriver, resetDriver, resetRival, rideOverRocks, steerPlayer, updateRockRecovery } from './driving.js';
 import { makeGround } from './ground.js';
 import { makeFoliage, makeLeafDebris } from './foliage.js';
 import { makeDinosaur, makeDinoHabitat } from './dinosaur.js';
@@ -452,10 +452,14 @@ function start(renderer) {
     let throttle = 0;
     let drifting = false;
     const playerRacing = buggy && !winner;
+    const playerInAir = playerRacing && buggy.airborne;
     if (playerRacing) updateRockRecovery(buggy, dt);
-    if (playerRacing && !coastDizzy(buggy, rocks, dt)) {
+    const turn = playerRacing ? Number(held('KeyA', 'ArrowLeft')) - Number(held('KeyD', 'ArrowRight')) : 0;
+    if (playerInAir) {
+      speedFactor = 1;
+      coastAirborne(buggy, rocks, dt, turn);
+    } else if (playerRacing && !coastDizzy(buggy, rocks, dt)) {
       throttle = Number(held('KeyW', 'ArrowUp')) - Number(held('KeyS', 'ArrowDown'));
-      const turn = Number(held('KeyA', 'ArrowLeft')) - Number(held('KeyD', 'ArrowRight'));
       drifting = held('Space');
       handling = steerPlayer(buggy, throttle, turn, drifting, dt);
       speedFactor = groundSpeedFactor(buggy);
@@ -473,12 +477,16 @@ function start(renderer) {
     if (handling && buggy.dizzy === 0) {
       const { longitudinal, turnResponse } = handling;
       rideOverRocks(buggy, rocks, dt, throttle * turnResponse * .025, buggy.steering * turnResponse * (drifting ? -.073 : -.045));
+      if (buggy.airborne) {
+        buggy.velocity.multiplyScalar(speedFactor);
+        speedFactor = 1;
+      }
       for (const wheel of buggy.wheels) {
         if (wheel.front) wheel.steer.rotation.y = buggy.steering * .52;
         wheel.spin.rotation.x -= longitudinal * dt * speedFactor / (wheel.radius * buggyScale);
       }
       spray.emit(buggy, speedFactor, drifting, dt);
-    } else if (playerRacing) {
+    } else if (playerRacing && !playerInAir) {
       rideOverRocks(buggy, rocks, dt, 0, 0);
       spray.emit(buggy, 1, false, dt);
     }

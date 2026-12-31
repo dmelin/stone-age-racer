@@ -497,3 +497,15 @@ Verified a six-car starting grid through the track selector, ordered checkpoint 
 The Eight's takeoff now uses the same log construction as the Dirt Loop bumps. A thicker trunk with irregular bark and visible growth rings at both ends sits at the lip of the dirt bank. Gravel lines the approach. Wheel physics samples the log itself, and the dirt texture follows the ramp without stretching into long streaks.
 
 Checked the visible log from the race camera and verified both end caps, the bark material, the tire contact profile, and the flat lower lane. Six AI completed a lap in simulation after the change.
+
+## 48 · Burying the crossover log and removing airborne grip
+
+> ... the log is OVER the track.. there is no ramped up dirt.. the log looks like a dried out sausage.. did you render and verify the look before you decided it was done?
+
+The race screenshot showed how much of the trunk was exposed. The Eight's approach is now a dirt mound with gravel shoulders that wrap around the log. The exposed ends show the bark and growth rings. The dirt mesh and wheel contact use the same height profile. Two low-angle WebGL views showed the grade from the approach and the log embedded at the crest.
+
+> Once airborn.. cars goes where cars go. Turning the wheel turns the .. wheels.. not the car. Being airborn means you have zero grip
+
+Airborne cars carry their horizontal velocity from takeoff. Steering still turns the front wheels, and existing spin and impacts can affect the car. Traction, throttle, braking and AI avoidance resume on contact with the ground. Rivals resume planning from their actual landing position.
+
+A full-steering player test and an AI test with a parked car in the landing path each held heading and horizontal velocity for 88 airborne steps. The first AI step after landing stayed within 20 centimetres of touchdown. The lower lane stayed flat, and all six AI completed a lap in simulation.
