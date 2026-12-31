@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { randomFrom } from './buggy.js';
-import { crossoverMeter, halfWidth, isEight, trackPosition } from './track.js';
+import { crossoverMeter, halfWidth, isEight, makeDirtTexture, trackLength, trackPosition } from './track.js';
 
 const bumps = (isEight ? [] : [
   {
@@ -28,6 +28,63 @@ const crossover = crossoverMeter === null ? null : (() => {
   };
   return { center, forward, right, log };
 })();
+
+// Each feature is confined to its own stretch and fades back to grade.
+const elevation = (isEight
+  ? [[.245, 8.5, .47, false], [.35, 7, .30, true], [.742, 8.5, .44, false], [.84, 7, .28, true]]
+  : [[.235, 8, .43, false], [.41, 7, .27, true], [.62, 8, .40, false], [.80, 7, .28, true]]
+).map(([fraction, length, height, rutted]) => {
+  const meter = fraction * trackLength;
+  const center = trackPosition(meter, 0, new T.Vector3());
+  const segments = [];
+  const step = .35;
+  let start = trackPosition(meter - length - 3, 0, new T.Vector3());
+  for (let distance = meter - length - 3; distance < meter + length + 3; distance += step) {
+    const end = trackPosition(distance + step, 0, new T.Vector3());
+    const dx = end.x - start.x, dz = end.z - start.z;
+    segments.push({ x: start.x, z: start.z, along: distance - meter, dx, dz, inverseLength: 1 / Math.hypot(dx, dz) });
+    start = end;
+  }
+  return { meter, center, length, height, rutted, segments, step };
+});
+
+function elevationHeight(x, z) {
+  let height = 0;
+  for (const feature of elevation) {
+    if ((x - feature.center.x) ** 2 + (z - feature.center.z) ** 2 > (feature.length + 3.2) ** 2) continue;
+    let closest = halfWidth ** 2, along = 0, across = 0;
+    for (const segment of feature.segments) {
+      const { dx, dz, inverseLength } = segment;
+      const ox = x - segment.x, oz = z - segment.z;
+      const t = T.MathUtils.clamp((ox * dx + oz * dz) * inverseLength ** 2, 0, 1);
+      const distance = (ox - dx * t) ** 2 + (oz - dz * t) ** 2;
+      if (distance < closest) {
+        closest = distance;
+        along = segment.along + t * feature.step;
+        across = (ox * dz - oz * dx) * inverseLength;
+      }
+    }
+    if (closest >= halfWidth ** 2) continue;
+    const feather = (1 - T.MathUtils.smoothstep(Math.abs(along), 1, feature.length))
+      * (1 - T.MathUtils.smoothstep(Math.abs(across), 2.15, halfWidth - .05));
+    if (feature.rutted) {
+      const first = 1 - T.MathUtils.smoothstep(Math.hypot((along + 2.25) / 1.18, (across - .78) / .76), .14, 1);
+      const second = 1 - T.MathUtils.smoothstep(Math.hypot((along - 1.4) / 1.04, (across + .61) / .63), .14, 1);
+      height = Math.max(height, feature.height * feather * (1 - .90 * Math.max(first, second)));
+    } else {
+      height = Math.max(height, feature.height * feather * (.5 + across * feature.bank / (2 * halfWidth)));
+    }
+  }
+  return height;
+}
+
+for (const feature of elevation) {
+  const before = trackPosition(feature.meter - 4, 0, new T.Vector3());
+  const after = trackPosition(feature.meter + 4, 0, new T.Vector3());
+  const chord = after.sub(before);
+  const inward = before.addScaledVector(chord, .5).sub(feature.center);
+  feature.bank = Math.sign(inward.x * chord.z - inward.z * chord.x);
+}
 
 function crossingBank(along, signedAcross) {
   const across = Math.abs(signedAcross);
@@ -84,7 +141,7 @@ function logHeight(bump, x, z) {
 }
 
 function groundHeight(x, z, includeLogs) {
-  let height = crossoverHeight(x, z);
+  let height = Math.max(crossoverHeight(x, z), elevationHeight(x, z));
   if (includeLogs && crossover) height = Math.max(height, logHeight(crossover.log, x, z));
   for (const bump of bumps) {
     const dx = x - bump.center.x, dz = z - bump.center.z;
@@ -100,9 +157,8 @@ function groundHeight(x, z, includeLogs) {
 }
 
 export const roadMounds = {
-  meters: crossover
-    ? [-13, -9, -5.3, 4.7, 8, 11].map(offset => crossoverMeter + offset)
-    : bumps.map(bump => bump.meter),
+  meters: [...(crossover ? [-13, -9, -5.3, 4.7, 8, 11].map(offset => crossoverMeter + offset) : bumps.map(bump => bump.meter)),
+    ...elevation.filter(feature => feature.rutted).map(feature => feature.meter)],
   heightAt: (x, z) => groundHeight(x, z, false)
 };
 export const roadHeightAt = (x, z) => groundHeight(x, z, true);
@@ -158,18 +214,20 @@ function barkTexture(rugged = false) {
   return map;
 }
 
-function makeCrossingEarth(scene, material) {
+function makeCrossingEarth(scene) {
   const columns = 48, rows = 132, stride = columns + 1;
-  const vertices = [], colors = [], indices = [];
-  const color = new T.Color(), dark = new T.Color(0x92633d), light = new T.Color(0xc8915a);
+  const vertices = [], colors = [], uv = [], indices = [];
   for (let row = 0; row <= rows; row++) {
     const along = -14.9 + row / rows * 27.8;
     for (let column = 0; column <= columns; column++) {
       const across = -5.07 + column / columns * 10.14;
       const height = crossingBank(along, across);
       vertices.push(across, height - .024, -along);
-      const fleck = .49 + .19 * Math.sin(along * 16.3 + across * 19.1) * Math.cos(across * 14.3 - along * 4.3);
-      color.copy(dark).lerp(light, fleck).toArray(colors, (row * stride + column) * 3);
+      const feather = T.MathUtils.smoothstep(height, .024, .20);
+      const noise = Math.sin(across * 5.2 + along * 3.1) * Math.sin(along * 5.8 - across * 4.7);
+      const alpha = feather * (1 - .22 * (1 - feather) * (noise + 1));
+      colors.push(1, 1, 1, alpha);
+      uv.push(across / 6.1, along / 4.5);
       if (row === rows || column === columns) continue;
       const a = row * stride + column;
       indices.push(a, a + 1, a + stride, a + 1, a + stride + 1, a + stride);
@@ -177,10 +235,14 @@ function makeCrossingEarth(scene, material) {
   }
   const geometry = new T.BufferGeometry();
   geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
-  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 4));
+  geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const earth = new T.Mesh(geometry, material);
+  const earth = new T.Mesh(geometry, new T.MeshStandardMaterial({
+    map: makeDirtTexture(false), roughness: 1, vertexColors: true, transparent: true, depthWrite: false
+  }));
+  earth.renderOrder = -2;
   earth.name = 'Crossover earth bank';
   earth.position.copy(crossover.center);
   earth.rotation.y = Math.atan2(-crossover.forward.x, -crossover.forward.z);
@@ -260,7 +322,7 @@ export function makeRoadBumps(scene) {
   const chip = new T.IcosahedronGeometry(1, 0);
   const pose = new T.Object3D();
   const color = new T.Color();
-  if (crossover) makeCrossingEarth(scene, new T.MeshStandardMaterial({ roughness: 1, vertexColors: true }));
+  if (crossover) makeCrossingEarth(scene);
   for (const bump of crossover ? [crossover.log] : bumps) {
     const group = new T.Group();
     group.position.copy(bump.center);

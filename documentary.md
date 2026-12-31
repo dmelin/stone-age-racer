@@ -509,3 +509,13 @@ The race screenshot showed how much of the trunk was exposed. The Eight's approa
 Airborne cars carry their horizontal velocity from takeoff. Steering still turns the front wheels, and existing spin and impacts can affect the car. Traction, throttle, braking and AI avoidance resume on contact with the ground. Rivals resume planning from their actual landing position.
 
 A full-steering player test and an AI test with a parked car in the landing path each held heading and horizontal velocity for 88 airborne steps. The first AI step after landing stayed within 20 centimetres of touchdown. The lower lane stayed flat, and all six AI completed a lap in simulation.
+
+## 49 · Blended shoulders and uneven terrain
+
+> ok, blend that patch into the surrounding sand.. give it the same dirt and gravel texture as the ramp and get rid of that sharp edge. check it from the normal race camera, and lets add some elevation mixes into the tracks.. like sloped curves, pot holes and stuff like that
+
+The Eight's takeoff and landing shoulders now use the same granular dirt texture as the road. Their opacity falls as the bank meets the sand, softening the perimeter. The landing bank still supports the wheels at the same height.
+
+Both tracks now have two banked bends and two uneven stretches with staggered potholes. The outside of each bend rises, and the potholes dip roughly 24 to 27 centimetres into raised dirt. The road mesh and suspension use the same height profile, so the wheels follow the visible surface.
+
+Checked the crossover from the normal race camera in WebGL. In simulation, all six AI completed a lap on both tracks and the lower crossing stayed flat. Jump tests at 10 to 14 metres per second still cleared it.

@@ -98,7 +98,16 @@ const posts = Array.from({ length: postCount }, (_, i) => {
   return hull[edge].clone().lerp(hull[(edge + 1) % hull.length], t);
 });
 
-export function makeTrack(scene, tireTracks, mounds) {
+function trackRandom() {
+  let seed = 63;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  return random;
+}
+
+export function makeDirtTexture(featherEdges = true, random = trackRandom()) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
   const ctx = canvas.getContext('2d');
@@ -108,13 +117,9 @@ export function makeTrack(scene, tireTracks, mounds) {
     [.26, '#b27a53'], [.35, '#975e3c'], [.49, '#b98155'],
     [.65, '#98623e'], [.77, '#b07950'], [.91, '#aa7048'], [1, '#9c5e3600']
   ]) profile.addColorStop(stop, tint);
-  ctx.fillStyle = profile;
+  ctx.fillStyle = featherEdges ? profile : '#ae764d';
   ctx.fillRect(0, 0, 256, 256);
-  let seed = 63;
-  const random = () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
+
   ctx.globalCompositeOperation = 'source-atop';
   for (let i = 0; i < 10500; i++) {
     ctx.fillStyle = i % 2 ? '#f5cb983f' : '#633b2a46';
@@ -122,9 +127,16 @@ export function makeTrack(scene, tireTracks, mounds) {
   }
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
+  texture.wrapS = featherEdges ? T.ClampToEdgeWrapping : T.RepeatWrapping;
   texture.wrapT = T.RepeatWrapping;
   texture.anisotropy = 8;
 
+  return texture;
+}
+
+export function makeTrack(scene, tireTracks, mounds) {
+  const random = trackRandom();
+  const texture = makeDirtTexture(true, random);
   const positions = [], uv = [], indices = [];
   const distances = new Set(samples.map((_, i) => i * trackLength / sections));
   for (const meter of mounds?.meters ?? []) {
