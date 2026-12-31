@@ -598,7 +598,7 @@ async function initialize(renderer) {
       document.querySelector('main').classList.add('bird-study');
       const { startBirdStudy } = await import('./bird-study.js');
       const viewport = document.querySelector('#viewport');
-      viewport.setAttribute('aria-label', 'Checkpoint bird study with wings raised');
+      viewport.setAttribute('aria-label', 'Checkpoint bird study with wings extended horizontally');
       startBirdStudy(renderer, viewport);
       status.hidden = true;
     } else {

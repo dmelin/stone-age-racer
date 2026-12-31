@@ -8,8 +8,7 @@ export function startBirdStudy(renderer, viewport) {
   scene.fog = new T.Fog(0xc9beac, 8, 24);
   const bird = new T.Group();
   scene.add(bird);
-  const { wings } = makeCheckpointBirdModel(bird);
-  for (const { wing, side } of wings) wing.rotation.z = side * Math.PI / 2;
+  makeCheckpointBirdModel(bird);
 
   const ground = new T.Mesh(new T.PlaneGeometry(60, 60), new T.MeshStandardMaterial({ color: 0xc9beac, roughness: 1 }));
   ground.rotation.x = -Math.PI / 2;
@@ -31,21 +30,21 @@ export function startBirdStudy(renderer, viewport) {
   renderer.toneMapping = T.ACESFilmicToneMapping;
   viewport.appendChild(renderer.domElement);
   const camera = new T.PerspectiveCamera(32, 1, .05, 32);
-  const target = new T.Vector3(0, .74, .03);
-  const direction = new T.Vector3(-.60, .24, -.77).normalize();
+  const target = new T.Vector3(0, .46, .06);
+  const direction = new T.Vector3(-.40, .42, -.81).normalize();
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.copy(target);
   controls.enablePan = false;
   controls.minPolarAngle = .23;
   controls.maxPolarAngle = Math.PI * .51;
   controls.minDistance = .9;
-  controls.maxDistance = 9;
+  controls.maxDistance = 16;
   const draw = () => renderer.render(scene, camera);
   controls.addEventListener('change', draw);
   const resize = () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
-    const distance = Math.max(3, 2.25 / Math.max(.60, camera.aspect));
+    const distance = Math.max(2.9, 4.35 / camera.aspect);
     camera.position.copy(target).addScaledVector(direction, distance);
     renderer.setSize(window.innerWidth, window.innerHeight);
     controls.update();

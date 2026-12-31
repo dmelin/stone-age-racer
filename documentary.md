@@ -433,3 +433,11 @@ Press B to toggle the close-up in the menu or during a player race. The Bird cam
 > ok, lets start with just the bird.. with wings straight up. so we can fix the details
 
 The local `?bird=study` view loads only the game bird, a neutral ground, and studio lighting. Both wing joints are held vertically. Drag or zoom to inspect the pose. The view uses the same skinned asset as the checkpoint bird.
+
+## 41 · Perching feet and horizontal study pose
+
+> start with the feet.. its not a duck.
+>
+> hold the wings straight out, not up
+
+Each foot now has three splayed front toes, a rear grip toe, and tapered dark talons. The toes and talons are sculpted into the connected skin and continue to move with the existing foot bones. The study holds the wings straight out at shoulder height and frames both tips. Checked the toe silhouettes and the new pose in the live study.

@@ -29,6 +29,44 @@ function union(a, b, width) {
   return Math.min(a, b) - overlap * overlap / (4 * width);
 }
 
+function digitSegment(a, b, start, end, claw = false) {
+  const axis = b.clone().sub(a);
+  return { a, axis, inverse: 1 / axis.lengthSq(), start, taper: end - start, claw };
+}
+
+const footSegments = [digitSegment(v(0, .262, .026), v(0, .052, .017), .048, .026)];
+for (let toe = -1; toe <= 1; toe++) {
+  const trim = Math.abs(toe) * .023;
+  const base = v(toe * .016, .041, .023);
+  const bend = v(toe * .046, .044, -.067 + trim * .55);
+  const nail = v(toe * .074, .039, -.120 + trim);
+  const hook = v(toe * .081, .029, -.151 + trim);
+  footSegments.push(
+    digitSegment(base, bend, .025, .019),
+    digitSegment(bend, nail, .019, .017),
+    digitSegment(nail, hook, .017, .011, true),
+    digitSegment(hook, v(toe * .084, .013, -.165 + trim), .011, .004, true)
+  );
+}
+footSegments.push(
+  digitSegment(v(-.008, .053, .029), v(-.038, .034, .097), .022, .016),
+  digitSegment(v(-.038, .034, .097), v(-.056, .013, .131), .016, .005, true)
+);
+
+function footField(x, y, z, sample) {
+  let d = Infinity, nail = Infinity, digits = Infinity;
+  for (const { a, axis, inverse, start, taper, claw } of footSegments) {
+    const dx = x - a.x, dy = y - a.y, dz = z - a.z;
+    const t = T.MathUtils.clamp((dx * axis.x + dy * axis.y + dz * axis.z) * inverse, 0, 1);
+    const part = Math.hypot(dx - t * axis.x, dy - t * axis.y, dz - t * axis.z) - start - t * taper;
+    d = union(d, part, .012);
+    if (claw) nail = Math.min(nail, part);
+    else digits = Math.min(digits, part);
+  }
+  if (sample) sample.claw = smooth(digits - nail, -.003, .010);
+  return d;
+}
+
 function birdField(x, y, z) {
   const side = Math.abs(x);
   let d = ellipsoid(x, y - .392 - z * .16, z - .087, .208, .212, .365);
@@ -43,14 +81,8 @@ function birdField(x, y, z) {
     d = union(d, ellipsoid(side - .30, y - .455, z - .018 - side * .15, .26, .065, .145), .115);
   }
   d = union(d, ellipsoid(x, y - .32, z - .39, .142, .092, .181), .070);
-  if (y < .37 && z > -.23 && z < .19) {
-    const footX = side - .103;
-    const shin = ellipsoid(footX, y - .145, z - .025, .049, .163, .054);
-    d = union(d, shin, .070);
-    for (let toe = -1; toe <= 1; toe++) {
-      const curve = smooth(-z, .023, .15) * toe * .052;
-      d = union(d, ellipsoid(footX - curve, y - .029, z + .058, .019, .027, .104), .021);
-    }
+  if (y < .38 && z > -.24 && z < .21 && side < .28) {
+    d = union(d, footField(side - .103, y, z), .054 * smooth(y, .11, .26) + .008);
   }
   const socket = Math.exp(-(((y - .718) / .064) ** 2 + ((z + .34) / .057) ** 2));
   if (side > .085) d += socket * .015 * smooth(side, .085, .135);
@@ -89,7 +121,7 @@ function feather(parent, color, start, tip, width) {
 }
 
 function createSkin(bones) {
-  const size = 56, sx = 1.30, sy = 1.18, sz = 1.66, cy = .43, cz = -.05;
+  const size = 76, sx = 1.30, sy = 1.18, sz = 1.66, cy = .43, cz = -.05;
   const field = new MarchingCubes(size, skin, false, false, 42000);
   field.isolation = 1;
   for (let z = 0; z < size; z++) {
@@ -108,7 +140,7 @@ function createSkin(bones) {
   const colors = new Float32Array(count * 3);
   const indices = new Uint16Array(count * 4);
   const weights = new Float32Array(count * 4);
-  const tint = new T.Color();
+  const tint = new T.Color(), footMark = { claw: 0 };
   for (let i = 0; i < count; i++) {
     const j = i * 3;
     const x = points[j] *= sx / 2;
@@ -139,11 +171,14 @@ function createSkin(bones) {
     const scallop = Math.abs((row % 1) - .17 - .21 * Math.cos(sector * Math.PI * 2));
     const featherEdge = plumage * (1 - smooth(scallop, .038, .18)) * .16;
     const grain = .97 + .038 * Math.sin(58 * x + 47 * y) * Math.sin(48 * z - 22 * y) - featherEdge;
-    const claws = (1 - smooth(y, .036, .064)) * (1 - smooth(z, -.124, -.083));
+    footMark.claw = 0;
+    if (y < .09) footField(Math.abs(x) - .103, y, z, footMark);
+    const footTone = 1 - smooth(y, .085, .235);
+    const scales = (1 - smooth(y, .055, .185)) * (.5 + .5 * Math.sin(z * 182 + y * 44));
     tint.copy(red).lerp(coral, smooth(y, .22, .58) * .65).lerp(cream, ruff)
       .lerp(pink, smooth(y, .515, .64) * (1 - smooth(z, -.02, .10)))
-      .lerp(bill, beak).lerp(bill, 1 - smooth(y, .096, .236)).lerp(dark, claws * .84)
-      .multiplyScalar(grain).toArray(colors, j);
+      .lerp(bill, beak).lerp(bill, footTone).lerp(dark, footMark.claw * .96)
+      .multiplyScalar(grain * (1 - scales * .15)).toArray(colors, j);
   }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.BufferAttribute(points, 3));
