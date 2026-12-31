@@ -2,7 +2,7 @@ import * as T from 'three';
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
 import { randomFrom } from './buggy.js';
 import { dinosaurSkin } from './dinosaur-skin.js';
-import { bindDinosaurSurface, makeSpineCurve } from './dinosaur-surface.js';
+import { bindSkinnedSurface, makeSpineCurve } from './dinosaur-surface.js';
 
 const v = (x, y, z) => new T.Vector3(x, y, z);
 const hide = new T.Color(0x548f83);
@@ -233,7 +233,7 @@ export function makeDinosaurRig(parent, { neckPoints, tailPoints, skull, decorat
   geometry.setAttribute('color', new T.BufferAttribute(colors, 3));
   geometry.setAttribute('skinIndex', new T.BufferAttribute(lower, 4));
   geometry.setAttribute('skinWeight', new T.BufferAttribute(weights, 4));
-  bindDinosaurSurface(parent, torso, geometry, skinMaterial, bones);
+  bindSkinnedSurface(parent, torso, geometry, skinMaterial, bones, 'Infield grazer');
 
   const previous = new T.Vector3(), velocity = new T.Vector3(), target = new T.Vector3();
   const settleTarget = new T.Vector3();

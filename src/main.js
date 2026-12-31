@@ -21,7 +21,8 @@ import { vehicleTypes } from './vehicle-types.js';
 import './style.css';
 
 const buggyScale = .47;
-const playerEnabled = !new URLSearchParams(location.search).has('balance');
+const options = new URLSearchParams(location.search);
+const playerEnabled = !options.has('balance');
 const physicsStep = 1 / 120;
 const parkingGrace = 8.5;
 const countdownDuration = 3;
@@ -96,12 +97,20 @@ function start(renderer) {
   const cameraOffset = new T.Vector3(8, 29, 17);
   const sunOffset = new T.Vector3(-6, 13, -5);
   const aim = new T.Vector3();
+  const birdOffset = new T.Vector3(-2.00, 1.25, -2.45);
+  const birdViewOffset = new T.Vector3();
+  const up = new T.Vector3(0, 1, 0);
+  let birdCamera = playerEnabled && options.has('bird');
+  let birdViewYaw;
 
   const keyboard = new Set();
   const pointers = new Map();
   const controlKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'KeyR', 'KeyF']);
   const held = (...codes) => codes.some(code => keyboard.has(code) || [...pointers.values()].includes(code));
   const focusButton = document.querySelector('#focus');
+  const birdCameraButton = document.querySelector('#bird-camera');
+  birdCameraButton.hidden = !checkpointBird;
+  birdCameraButton.setAttribute('aria-pressed', String(birdCamera));
   const setup = document.querySelector('#race-setup');
   const vehicleChoices = document.querySelector('#vehicle-choices');
   const racePanel = document.querySelector('#race-panel');
@@ -320,7 +329,12 @@ function start(renderer) {
   }
 
   window.addEventListener('keydown', event => {
-    if (ready || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (checkpointBird && event.code === 'KeyB') {
+      if (!event.repeat) toggleBirdCamera();
+      return;
+    }
+    if (ready) return;
     if (buggy && event.code === 'Escape') {
       event.preventDefault();
       if (!event.repeat) setPaused(!paused);
@@ -359,6 +373,12 @@ function start(renderer) {
     toggleFocus();
     if (event.detail) focusButton.blur();
   });
+  function toggleBirdCamera() {
+    birdCamera = !birdCamera;
+    birdViewYaw = undefined;
+    birdCameraButton.setAttribute('aria-pressed', String(birdCamera));
+  }
+  birdCameraButton.addEventListener('click', toggleBirdCamera);
   spectateButton.addEventListener('click', watchNext);
   setup.addEventListener('submit', startPlayerRace);
   resumeButton.addEventListener('click', () => setPaused(false));
@@ -506,6 +526,7 @@ function start(renderer) {
     const cameraTarget = watched();
     const cameraSpeedFactor = buggy ? speedFactor : 1;
     const watchDino = (ready || paused) && dinosaur.visible;
+    const watchBird = birdCamera && checkpointBird?.root.visible;
     const blend = 1 - Math.exp(-4.3 * dt);
     if (watchDino || !cameraTarget) {
       aim.copy(dinosaur.position);
@@ -513,12 +534,24 @@ function start(renderer) {
       aim.copy(cameraTarget.root.position).addScaledVector(cameraTarget.velocity, .17 * cameraSpeedFactor);
     }
     follow.lerp(aim, blend);
-    camera.position.copy(follow).add(cameraOffset);
-    aim.copy(follow);
-    aim.y = 1.85;
+    if (watchBird) {
+      const { position, rotation } = checkpointBird.root;
+      birdViewYaw ??= rotation.y;
+      const turn = rotation.y - birdViewYaw;
+      birdViewYaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-7 * dt));
+      birdViewOffset.copy(birdOffset).applyAxisAngle(up, birdViewYaw);
+      aim.copy(position);
+      aim.y += .44;
+      camera.position.copy(aim).add(birdViewOffset);
+    } else {
+      camera.position.copy(follow).add(cameraOffset);
+      aim.copy(follow);
+      aim.y = 1.85;
+    }
     camera.lookAt(aim);
-    sun.target.position.copy(follow);
-    sun.position.copy(follow).add(sunOffset);
+    const lightingTarget = watchBird ? checkpointBird.root.position : follow;
+    sun.target.position.copy(lightingTarget);
+    sun.position.copy(lightingTarget).add(sunOffset);
 
     const speed = cameraTarget ? Math.round(cameraTarget.velocity.length() * cameraSpeedFactor * 3.6) : 0;
     if (cameraTarget && speed !== shownSpeed) {
@@ -534,7 +567,7 @@ function start(renderer) {
     }
     try {
       dinosaur.render();
-      focus.draw(scene, blur);
+      focus.draw(scene, blur && !watchBird);
     } finally {
       presentation.restore();
     }
@@ -559,11 +592,22 @@ try {
   console.error(error);
   status.textContent = 'The proving ground needs WebGL 2. Try a browser with hardware acceleration enabled.';
 }
-if (renderer) {
+async function initialize(renderer) {
   try {
-    start(renderer);
+    if (options.get('bird') === 'study') {
+      document.querySelector('main').classList.add('bird-study');
+      const { startBirdStudy } = await import('./bird-study.js');
+      const viewport = document.querySelector('#viewport');
+      viewport.setAttribute('aria-label', 'Checkpoint bird study with wings raised');
+      startBirdStudy(renderer, viewport);
+      status.hidden = true;
+    } else {
+      start(renderer);
+    }
   } catch (error) {
     console.error(error);
     status.textContent = 'The race could not load. Reload the page to try again.';
   }
 }
+
+if (renderer) initialize(renderer);

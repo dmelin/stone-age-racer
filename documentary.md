@@ -419,3 +419,17 @@ Checked the perch from the live start screen, drove through the start arch, and 
 The reference guided the red body, hooked beak, cream ruff, multicolored wing layers, and long tail. At each perch the bird looks toward a point on the approaching stretch of road. The player's checkpoint crossing triggers a small hop with the wings opening and the beak briefly parting. The bird gains height before it turns and builds forward speed. It glides over the middle of the arc, slows above the next perch, extends its feet, and folds its wings on touchdown.
 
 Checked the new silhouette in the live game and drove through the start arch. A flight simulation verified upstream-facing perches, a steep initial climb, and controlled arrivals on all five hops. Flight times remain about half a second to one second on this track.
+
+## 39 · Connected bird rig and follow camera
+
+> again you built a body with multiple balloon like meshes.. instead of a single mesh that gets rigged? have the camera follow the bird and zoom in on it a bit and you'll see what I mean
+
+The torso, neck, head, upper bill, wing roots, tail base, and feet now form a connected skin. The feather layers, eyes, and hinged lower bill are bound into the same indexed mesh and ten-bone skeleton. Wing roots bend with the shoulder joints, the wingtips fold at the wrists, and the feet tuck during flight and extend toward the actual perch surface. The close-up exposed the first folded-wing pose, so the wrist and shoulder folds were adjusted and the ruff and wing layers reshaped.
+
+Press B to toggle the close-up in the menu or during a player race. The Bird camera button does the same during a race, and the local URL with `?bird` opens directly in that view. It follows the bird through flight. Verified the mesh count and connected main surface, and used the camera to inspect the live perched and flying poses.
+
+## 40 · Wings-up study
+
+> ok, lets start with just the bird.. with wings straight up. so we can fix the details
+
+The local `?bird=study` view loads only the game bird, a neutral ground, and studio lighting. Both wing joints are held vertically. Drag or zoom to inspect the pose. The view uses the same skinned asset as the checkpoint bird.

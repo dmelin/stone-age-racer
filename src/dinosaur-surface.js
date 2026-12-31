@@ -52,7 +52,7 @@ export function makeSpineCurve(parent, points, radius, count) {
   };
 }
 
-export function bindDinosaurSurface(root, torso, bodyGeometry, bodyMaterial, bones) {
+export function bindSkinnedSurface(root, torso, bodyGeometry, bodyMaterial, bones, name) {
   torso.updateMatrixWorld(true);
   const materials = [bodyMaterial];
   const parts = [bodyGeometry];
@@ -103,7 +103,7 @@ export function bindDinosaurSurface(root, torso, bodyGeometry, bodyMaterial, bon
   const geometry = mergeVertices(merged);
   merged.dispose();
   const mesh = new T.SkinnedMesh(geometry, materials);
-  mesh.name = 'Infield grazer';
+  mesh.name = name;
   mesh.add(torso);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
