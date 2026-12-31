@@ -97,9 +97,9 @@ export function makeDinosaur(scene, habitat, forage) {
         if (!plant.available()) continue;
         for (const candidate of queue) {
           const reach = distance(plant, candidate);
-          if (reach < 2.50 || reach > 2.97) continue;
+          if (reach < 2.77 || reach > 3.24) continue;
           if (drivers.some(driver => distance(candidate, driver.root.position) < carClearance)) continue;
-          const score = distance(node, candidate) + distance(node, plant) * .5 + Math.abs(reach - 2.78) * 2;
+          const score = distance(node, candidate) + distance(node, plant) * .5 + Math.abs(reach - 3.08) * 2;
           if (score >= cost) continue;
           destination = candidate;
           target = plant;

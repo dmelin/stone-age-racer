@@ -383,3 +383,19 @@ Verified the starting state and transition into racing in the browser. The timin
 Each starting grid draws from red, blue, yellow, green, purple, and orange in shuffled order. The player and AI use the same draw, and the assignment stays fixed through the race. Each car has its own canopy dye, with the original spots or stripes visible over it. The standings show a matching color dot beside each car's number.
 
 Checked 50 shuffles for duplicate colors and verified that all six vehicle models use their assigned canopy material. The production build passed.
+
+## 35 · Mouth closure and grazing clearance
+
+> the issue with our dino.. is the mouth.. and that its neck clips through the shoulders when it eats
+
+The lower jaw now fits the upper muzzle in the resting pose, with the darker mouth interior recessed. A smaller jaw hinge movement opens the mouth during chewing. The grazing pose keeps the neck base seated on the chest and reaches forward before lowering the head. Fern approach distance follows the revised reach.
+
+Reviewed the closed mouth and the shoulder midway through and at full bend in a browser close-up. The pose check sampled jaw clearance at different chew phases, and the final bite stays above ground.
+
+## 36 · Fins grown from the back
+
+> the studs on its back also needs to be part of the one single mesh and maybe.. more like fin like attributes?
+
+Seven swept fins now grow from the same connected surface as the back. The center fins are taller and the smaller fins taper toward the neck and tail. The fins use the existing spine weights and have a darker tint near their tips.
+
+Verified that the fins are part of the main connected surface, sampled their heights, and checked the silhouette from the race camera.

@@ -8,6 +8,7 @@ const v = (x, y, z) => new T.Vector3(x, y, z);
 const hide = new T.Color(0x548f83);
 const cream = new T.Color(0xdac28e);
 const spotColor = new T.Color(0x376b64);
+const crestColor = new T.Color(0x3e766a);
 const skinMaterial = dinosaurSkin({ vertexColors: true, roughness: .92 });
 const clawMaterial = new T.MeshStandardMaterial({ color: 0xcbbd9e, roughness: .9 });
 
@@ -21,6 +22,12 @@ function ellipsoid(x, y, z, rx, ry, rz) {
 function blend(a, b, width) {
   return Math.min(a, b) - Math.max(0, width - Math.abs(a - b)) ** 2 / (4 * width);
 }
+
+const backCrown = z => 1.54 + .77 * Math.sqrt(Math.max(0, 1 - ((z - .05) / 1.4) ** 2));
+const fins = [
+  [-.66, .22, .21], [-.36, .34, .24], [-.03, .41, .26],
+  [.32, .36, .24], [.65, .29, .21], [.94, .22, .18], [1.18, .16, .15]
+].map(([z, height, length]) => ({ z, y: backCrown(z) - .105, height, length }));
 
 export function makeDinosaurRig(parent, { neckPoints, tailPoints, skull, decorate }) {
   const torso = new T.Bone();
@@ -60,10 +67,11 @@ export function makeDinosaurRig(parent, { neckPoints, tailPoints, skull, decorat
   const neck = makeSpineCurve(chestSkin, neckPoints, t => .49 - .285 * t ** .74, 9);
   const tail = makeSpineCurve(pelvisSkin, tailPoints, t => .43 * (1 - t) ** 1.16 + .031, 9);
   const head = new T.Bone();
+  head.name = 'head';
   const headOrigin = neckPoints.at(-1);
   head.position.copy(headOrigin);
   chestSkin.add(head);
-  const animation = decorate(chestSkin, pelvisSkin, head);
+  const animation = decorate(chestSkin, head);
   const bones = [torso, chest, pelvis, ...legs.flatMap(({ hip, knee, ankle }) => [hip, knee, ankle]),
     ...neck.bones, ...tail.bones, head];
   torso.traverse(object => { if (object.isBone && !bones.includes(object)) bones.push(object); });
@@ -82,7 +90,10 @@ export function makeDinosaurRig(parent, { neckPoints, tailPoints, skull, decorat
       const yr = Math.max(.002, (top - bottom) / 2);
       const socket = Math.exp(-(((longitudinal + .235) / .12) ** 2 + ((y - headOrigin.y - .145) / .091) ** 2));
       const xr = Math.max(.002, T.MathUtils.lerp(width, nextWidth, t) * (1 - .10 * socket));
-      return (Math.hypot(x / xr, (y - headOrigin.y - (top + bottom) / 2) / yr) - 1) * Math.min(xr, yr);
+      const localY = (y - headOrigin.y - (top + bottom) / 2) / yr;
+      const shape = localY < 0 ? 2.65 : 2;
+      const section = (Math.abs(x / xr) ** shape + Math.abs(localY) ** shape) ** (1 / shape);
+      return (section - 1) * Math.min(xr, yr);
     }
     return Math.max(.065, longitudinal - skull[0][0], skull.at(-1)[0] - longitudinal);
   }
@@ -101,6 +112,16 @@ export function makeDinosaurRig(parent, { neckPoints, tailPoints, skull, decorat
         const flank = 1 + .07 * z;
         let sdf = ellipsoid(x, y - 1.54, z - .05, .86 * flank, .77, 1.40);
         sdf = blend(sdf, ellipsoid(x, y - 1.60, z + .90, .60, .63, .55), .22);
+        if (Math.abs(x) < .26 && y > 1.82) {
+          for (const fin of fins) {
+            const lift = y - fin.y;
+            const swept = z - fin.z - Math.max(0, lift) * .54;
+            if (Math.abs(swept) > fin.length + .10) continue;
+            const taper = 1 - .68 * T.MathUtils.clamp(lift / fin.height, 0, 1);
+            const vane = ellipsoid(x, lift, swept, .119 * taper, fin.height, fin.length * taper);
+            sdf = blend(sdf, vane, .095);
+          }
+        }
         if (Math.abs(x) < .75 && z < -.26 && y > 1.1) sdf = blend(sdf, neck.sample(x, y, z), .23);
         if (Math.abs(x) < .82 && z > .54 && y > .48 && y < 1.85) sdf = blend(sdf, tail.sample(x, y, z), .21);
         if (Math.abs(x) < .55 && z < -1.26 && y > 3.32) sdf = blend(sdf, skullDistance(x, y, z), .105);
@@ -159,6 +180,10 @@ export function makeDinosaurRig(parent, { neckPoints, tailPoints, skull, decorat
       * (1 - smooth(Math.abs(x), .43, .73)) * (1 - tailAmount);
     const belly = Math.max(throat, tailBelly, torsoBelly);
     tint.copy(hide).lerp(cream, belly);
+    if (z > -.83 && z < 1.46) {
+      const ridge = smooth(y - backCrown(z), .015, .18) * (1 - smooth(Math.abs(x), .08, .20));
+      tint.lerp(crestColor, ridge * .78);
+    }
     for (const spot of spots) {
       const d = point.distanceTo(spot.point) * (1 + .11 * Math.sin(z * 28 + x * 22));
       if (d < spot.size) tint.lerp(spotColor, (1 - smooth(d, spot.size * .62, spot.size)) * spot.shade);

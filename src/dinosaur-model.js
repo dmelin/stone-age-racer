@@ -47,7 +47,8 @@ function headShell(parent, material, sections, underjaw = false) {
     for (let j = 0; j < sides; j++) {
       const angle = j * Math.PI * 2 / sides;
       const sine = Math.sin(angle), cosine = Math.cos(angle);
-      const y = (top + bottom) * .5 + Math.sign(sine) * Math.abs(sine) ** .79 * (top - bottom) * .5;
+      const profile = underjaw && sine > 0 ? .43 : .79;
+      const y = (top + bottom) * .5 + Math.sign(sine) * Math.abs(sine) ** profile * (top - bottom) * .5;
       const x = Math.sign(cosine) * Math.abs(cosine) ** .85 * Math.max(.001, width);
       const socket = Math.exp(-(((z + .235) / .12) ** 2 + ((y - .145) / .091) ** 2));
       points.push(x * (1 - .11 * socket), y, z);
@@ -77,18 +78,19 @@ const skull = [
 
 function makeHead(head) {
   const jaw = new T.Bone();
-  jaw.position.set(0, -.098, .09);
+  jaw.name = 'jaw';
+  jaw.position.set(0, -.074, .09);
   head.add(jaw);
   headShell(jaw, patterned, [
-    [.07, .002, -.073, -.071], [-.07, .23, -.179, -.040],
-    [-.27, .322, -.178, -.031], [-.48, .268, -.145, -.041],
-    [-.67, .24, -.124, -.050], [-.81, .153, -.102, -.044], [-.87, .002, -.061, -.060]
+    [.07, .002, -.069, -.067], [-.07, .207, -.149, -.025],
+    [-.27, .309, -.151, -.015], [-.48, .267, -.136, -.020],
+    [-.67, .233, -.124, -.026], [-.81, .141, -.096, -.025], [-.87, .002, -.044, -.041]
   ], true);
   const innerMouth = new T.MeshStandardMaterial({ color: 0x4c3b35, roughness: .88 });
   headShell(jaw, innerMouth, [
-    [-.03, .002, -.058, -.056], [-.17, .22, -.060, -.033],
-    [-.37, .268, -.063, -.039], [-.63, .224, -.085, -.063],
-    [-.82, .11, -.082, -.066], [-.85, .002, -.073, -.071]
+    [-.11, .002, -.043, -.041], [-.23, .171, -.039, -.012],
+    [-.43, .208, -.040, -.015], [-.63, .174, -.046, -.019],
+    [-.78, .087, -.043, -.023], [-.82, .002, -.039, -.037]
   ]);
   const eyes = [];
   for (const sign of [-1, 1]) {
@@ -111,26 +113,22 @@ function makeHead(head) {
     line(eye, [v(-.101, .001, -.023), v(-.059, -.043, -.040), v(.026, -.048, -.041),
       v(.077, -.026, -.033), v(.103, -.003, -.021)], .013, hide);
     eyes.push({ eyeSurface, top });
-    const nostril = oval(head, dark, v(sign * .166, .026, -.744), [.034, .013, .008], 16);
+    const nostril = oval(head, dark, v(sign * .137, .026, -.724), [.029, .012, .006], 16);
     nostril.rotation.set(.28, -sign * .70, sign * .27);
   }
   return { head, jaw, eyes };
 }
 const upright = [v(0, 1.48, -.82), v(0, 2.06, -1.08), v(0, 2.71, -1.28), v(0, 3.32, -1.39), v(0, 3.68, -1.69)];
-const grazing = [v(0, 1.48, -.82), v(0, 1.51, -1.19), v(0, 1.28, -1.60), v(0, .91, -1.95), v(0, .65, -2.14)];
+const grazing = [
+  upright[0], upright[1], v(0, 1.88, -1.79), v(0, 1.03, -2.14), v(0, .86, -2.46)
+];
 
 const restingTail = [
   v(0, 1.41, .83), v(.04, 1.26, 1.59), v(.13, 1.03, 2.22),
   v(.28, .94, 2.76), v(.49, 1.08, 3.19)
 ];
 
-function decorate(chestSkin, pelvisSkin, head) {
-  for (let i = 0; i < 7; i++) {
-    const z = -0.66 + i * .285;
-    const y = 2.27 - .29 * (z / 1.3) ** 2;
-    const plate = oval(z < 0 ? chestSkin : pelvisSkin, ridge, v(.025 * Math.sin(i), y, z), [.14, .14 - i * .009, .18 - i * .011], 13);
-    plate.rotation.x = -.32;
-  }
+function decorate(chestSkin, head) {
   const collarPaint = new T.MeshStandardMaterial({ color: 0x8d683f, roughness: .98 });
   const collar = new T.Bone();
   chestSkin.add(collar);
@@ -169,9 +167,13 @@ export function makeDinosaurModel(scene) {
       rig.pose(time, stride, walk, feed, turn);
       const neckPoints = upright.map((point, i) => {
         const t = i / (upright.length - 1);
-        const lag = T.MathUtils.clamp((feed - t * .17) / (1 - t * .17), 0, 1);
-        const bend = T.MathUtils.smoothstep(lag, 0, 1);
-        const joint = point.clone().lerp(grazing[i], bend);
+        const reach = T.MathUtils.smoothstep(feed, 0, .82);
+        const bend = T.MathUtils.smoothstep(feed, .10 + t * .12, 1);
+        const joint = point.clone();
+        joint.z = T.MathUtils.lerp(point.z, grazing[i].z, reach);
+        joint.y = T.MathUtils.lerp(point.y, grazing[i].y, bend);
+        // Keep the base seated in the shoulder during the reach.
+        if (i < 2) return joint;
         joint.x += t * (Math.sin(stride - t * 1.8) * .20 * walk
           + Math.sin(time * 1.15 - t * 1.5) * .105 + turn * .37) * (1 - bend * .62);
         joint.y += t * (Math.sin(stride * 2 - t * 1.5) * .055 * walk
@@ -182,10 +184,10 @@ export function makeDinosaurModel(scene) {
       setCollar(neckPoints);
       tag.rotation.z = Math.sin(stride - .74) * walk * .19;
       head.position.copy(neckPoints.at(-1));
-      head.rotation.x = -feed * .32 - Math.sin(stride * 2 - .45) * walk * .060;
+      head.rotation.x = -feed * .30 - Math.sin(stride * 2 - .45) * walk * .060;
       head.rotation.y = (Math.sin(time * .82) * .13 + turn * .10) * (1 - feed);
       head.rotation.z = -Math.cos(stride - .38) * walk * .062;
-      jaw.rotation.x = .015 - (.10 + Math.sin(time * 11) * .065) * chewing;
+      jaw.rotation.x = .020 - (.092 + Math.sin(time * 9.5) * .083) * chewing;
       const blink = Math.max(.11, Math.min(1, Math.abs((time + 1.13) % 4.7 - 2.10) * 10));
       for (const { eyeSurface, top } of eyes) {
         eyeSurface.scale.y = blink;
