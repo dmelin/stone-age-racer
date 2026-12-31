@@ -30,8 +30,8 @@ export function startBirdStudy(renderer, viewport) {
   renderer.toneMapping = T.ACESFilmicToneMapping;
   viewport.appendChild(renderer.domElement);
   const camera = new T.PerspectiveCamera(32, 1, .05, 32);
-  const target = new T.Vector3(0, .46, .06);
-  const direction = new T.Vector3(-.40, .42, -.81).normalize();
+  const target = new T.Vector3(0, .40, -.03);
+  const direction = new T.Vector3(-.42, .47, -.77).normalize();
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.copy(target);
   controls.enablePan = false;
@@ -44,7 +44,7 @@ export function startBirdStudy(renderer, viewport) {
   const resize = () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
-    const distance = Math.max(2.9, 4.35 / camera.aspect);
+    const distance = Math.max(4.0, 7.45 / camera.aspect);
     camera.position.copy(target).addScaledVector(direction, distance);
     renderer.setSize(window.innerWidth, window.innerHeight);
     controls.update();

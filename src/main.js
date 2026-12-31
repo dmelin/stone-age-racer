@@ -97,7 +97,7 @@ function start(renderer) {
   const cameraOffset = new T.Vector3(8, 29, 17);
   const sunOffset = new T.Vector3(-6, 13, -5);
   const aim = new T.Vector3();
-  const birdOffset = new T.Vector3(-2.00, 1.25, -2.45);
+  const birdOffset = new T.Vector3(-2.65, 1.55, -3.50);
   const birdViewOffset = new T.Vector3();
   const up = new T.Vector3(0, 1, 0);
   let birdCamera = playerEnabled && options.has('bird');

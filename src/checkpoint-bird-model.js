@@ -69,22 +69,30 @@ function footField(x, y, z, sample) {
 
 function birdField(x, y, z) {
   const side = Math.abs(x);
-  let d = ellipsoid(x, y - .392 - z * .16, z - .087, .208, .212, .365);
-  d = union(d, ellipsoid(x, y - .445, z + .139, .174, .220, .219), .101);
-  d = union(d, ellipsoid(x, y - .568, z + .216, .114, .190, .126), .104);
-  d = union(d, ellipsoid(x, y - .701, z + .280, .134, .117, .143), .071);
-  d = union(d, ellipsoid(x, y - .678, z + .467, .108, .081, .211), .044);
-  d = union(d, ellipsoid(x, y - .631, z + .615, .077, .096, .091), .052);
-  d = union(d, ellipsoid(x, y - .568, z + .646, .047, .092, .053), .044);
-  d = union(d, ellipsoid(side - .103, y - .746, z + .339, .040, .028, .077), .033);
-  if (y > .30 && y < .58 && z > -.25 && z < .34) {
-    d = union(d, ellipsoid(side - .30, y - .455, z - .018 - side * .15, .26, .065, .145), .115);
+  let d = ellipsoid(x, y - .392 + z * .21, z - .113, .181, .159, .465);
+  d = union(d, ellipsoid(x, y - .478, z + .083, .208, .199, .271), .121);
+  d = union(d, ellipsoid(x, y - .557 - (z + .34) * .28, z + .322, .129, .105, .256), .108);
+  d = union(d, ellipsoid(x, y - .619, z + .484, .133, .127, .158), .065);
+  d = union(d, ellipsoid(side - .103, y - .674, z + .544, .034, .032, .077), .033);
+  if (z < -.50) {
+    d = union(d, ellipsoid(x, y - .618 - (z + .88) * .06, z + .879, .113, .095, .360), .062);
+    d = union(d, ellipsoid(x, y - .585, z + 1.162, .129, .104, .146), .067);
+    d = union(d, ellipsoid(x, y - .525, z + 1.213, .096, .132, .096), .063);
+    d = union(d, ellipsoid(x, y - .443 - (z + 1.21) * .50, z + 1.206, .053, .101, .061), .041);
+  }
+  if (y > .30 && y < .66 && z > -.34 && z < .34) {
+    const along = smooth(side, .14, .87);
+    const chord = .137 - .081 * along;
+    const depth = .074 - .056 * along;
+    const airfoil = (Math.hypot((y - .489 + along * .025) / depth,
+      (z - .035 - along * .056) / chord) - 1) * depth;
+    d = union(d, Math.max(airfoil, side - .86, .09 - side), .070);
   }
   d = union(d, ellipsoid(x, y - .32, z - .39, .142, .092, .181), .070);
   if (y < .38 && z > -.24 && z < .21 && side < .28) {
     d = union(d, footField(side - .103, y, z), .054 * smooth(y, .11, .26) + .008);
   }
-  const socket = Math.exp(-(((y - .718) / .064) ** 2 + ((z + .34) / .057) ** 2));
+  const socket = Math.exp(-(((y - .642) / .062) ** 2 + ((z + .539) / .047) ** 2));
   if (side > .085) d += socket * .015 * smooth(side, .085, .135);
   return d;
 }
@@ -105,23 +113,51 @@ function inset(parent, color, position, dimensions) {
   mesh.position.copy(position);
 }
 
-function feather(parent, color, start, tip, width) {
+function feather(parent, color, start, tip, width, normal = v(0, 1, 0), bend = 0) {
   const direction = tip.clone().sub(start);
-  const lateral = v(-direction.z, 0, direction.x).normalize().multiplyScalar(width);
-  const shoulder = start.clone().addScaledVector(direction, .31);
-  const widest = start.clone().addScaledVector(direction, .57);
-  const spine = widest.clone().add(v(0, width * .26, 0));
-  const positions = [start, shoulder.clone().addScaledVector(lateral, .72), widest.clone().add(lateral),
-    tip, widest.clone().sub(lateral), shoulder.sub(lateral), spine];
+  const lateral = new T.Vector3().crossVectors(direction, normal).normalize();
+  const positions = [], indices = [];
+  const outline = [[0, .18], [.18, .66], [.39, .96], [.61, 1], [.80, .83], [.93, .48], [1, .035]];
+  for (const [i, [t, section]] of outline.entries()) {
+    const center = start.clone().lerp(tip, t).addScaledVector(lateral, Math.sin(Math.PI * t) * bend);
+    positions.push(center.clone().addScaledVector(lateral, width * section * .93),
+      center.clone().addScaledVector(normal, width * section * .18),
+      center.clone().addScaledVector(lateral, -width * section));
+    if (i === outline.length - 1) continue;
+    for (let side = 0; side < 2; side++) {
+      const a = i * 3 + side;
+      indices.push(a, a + 3, a + 1, a + 1, a + 3, a + 4);
+    }
+  }
   const geometry = new T.BufferGeometry();
   geometry.setAttribute('position', new T.Float32BufferAttribute(positions.flatMap(p => p.toArray()), 3));
-  geometry.setIndex([0, 1, 6, 1, 2, 6, 2, 3, 6, 3, 4, 6, 4, 5, 6, 5, 0, 6]);
+  geometry.setIndex(indices);
   geometry.computeVertexNormals();
   markGeometry(parent, geometry, color);
 }
 
+function lowerBill(parent) {
+  const profile = [[0, .014, -.02, .014], [-.08, .096, -.029, .040], [-.20, .110, -.048, .043],
+    [-.36, .088, -.074, .031], [-.50, .064, -.089, .026], [-.592, .011, -.085, .011]];
+  const sides = 14, points = [], indices = [];
+  for (const [ring, [z, w, y, h]] of profile.entries()) {
+    for (let j = 0; j < sides; j++) {
+      const angle = j * Math.PI * 2 / sides;
+      points.push(Math.cos(angle) * w, y + Math.sin(angle) * h, z);
+      if (ring === profile.length - 1) continue;
+      const a = ring * sides + j, b = ring * sides + (j + 1) % sides;
+      indices.push(a, a + sides, b, b, a + sides, b + sides);
+    }
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.Float32BufferAttribute(points, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  markGeometry(parent, geometry, bill);
+}
+
 function createSkin(bones) {
-  const size = 76, sx = 1.30, sy = 1.18, sz = 1.66, cy = .43, cz = -.05;
+  const size = 94, sx = 1.94, sy = 1.15, sz = 2.45, cy = .43, cz = -.35;
   const field = new MarchingCubes(size, skin, false, false, 42000);
   field.isolation = 1;
   for (let z = 0; z < size; z++) {
@@ -149,12 +185,14 @@ function createSkin(bones) {
     normals[j] /= sx;
     normals[j + 1] /= sy;
     normals[j + 2] /= sz;
-    const wing = smooth(Math.abs(x), .142, .345) * smooth(y, .31, .40);
-    const head = smooth(y, .445, .63) * (1 - smooth(z, -.14, .025));
+    const wing = smooth(Math.abs(x), .158, .385) * smooth(y, .31, .45);
+    const wrist = wing * smooth(Math.abs(x), .62, .83);
+    const head = 1 - smooth(z, -.44, -.235);
     const foot = 1 - smooth(y, .09, .265);
     const tail = smooth(z, .32, .51);
     const blends = [[0, 1 - Math.max(wing, head, foot, tail)],
-      [bones.head, head], [x < 0 ? bones.leftWing : bones.rightWing, wing],
+      [bones.head, head], [x < 0 ? bones.leftWing : bones.rightWing, wing - wrist],
+      [x < 0 ? bones.leftWrist : bones.rightWrist, wrist],
       [x < 0 ? bones.leftFoot : bones.rightFoot, foot], [bones.tail, tail]];
     blends.sort((a, b) => b[1] - a[1]);
     const total = blends.slice(0, 4).reduce((sum, entry) => sum + entry[1], 0);
@@ -162,21 +200,22 @@ function createSkin(bones) {
       indices[i * 4 + n] = blends[n][0];
       weights[i * 4 + n] = blends[n][1] / total;
     }
-    const ruff = smooth(y + .022 * Math.sin(z * 52 + x * 53), .451, .486)
-      * (1 - smooth(y, .518, .551)) * (1 - smooth(z, -.105, -.042)) * (1 - smooth(Math.abs(x), .13, .22));
-    const beak = 1 - smooth(z + .012 * Math.cos(y * 31), -.415, -.355);
+    const ruff = smooth(z + .022 * Math.sin(y * 52 + x * 53), -.356, -.302)
+      * (1 - smooth(z, -.224, -.098)) * (1 - smooth(Math.abs(x), .13, .24)) * smooth(y, .36, .48);
+    const beak = 1 - smooth(z + .023 * Math.cos(y * 26), -.643, -.571);
     const plumage = smooth(y, .18, .29) * smooth(z, -.34, -.22);
     const row = y * 18 + z * 4;
     const sector = Math.atan2(x, z - .05) * 2.8 + (Math.floor(row) % 2) * .5;
     const scallop = Math.abs((row % 1) - .17 - .21 * Math.cos(sector * Math.PI * 2));
     const featherEdge = plumage * (1 - smooth(scallop, .038, .18)) * .16;
-    const grain = .97 + .038 * Math.sin(58 * x + 47 * y) * Math.sin(48 * z - 22 * y) - featherEdge;
+    const horn = beak * (.049 * Math.sin(52 * z + 18 * x + 13 * y) + .032 * Math.cos(103 * z - 53 * y));
+    const grain = .97 + .038 * Math.sin(58 * x + 47 * y) * Math.sin(48 * z - 22 * y) - featherEdge + horn;
     footMark.claw = 0;
     if (y < .09) footField(Math.abs(x) - .103, y, z, footMark);
     const footTone = 1 - smooth(y, .085, .235);
     const scales = (1 - smooth(y, .055, .185)) * (.5 + .5 * Math.sin(z * 182 + y * 44));
     tint.copy(red).lerp(coral, smooth(y, .22, .58) * .65).lerp(cream, ruff)
-      .lerp(pink, smooth(y, .515, .64) * (1 - smooth(z, -.02, .10)))
+      .lerp(pink, smooth(y, .43, .58) * (1 - smooth(z, -.33, -.19)))
       .lerp(bill, beak).lerp(bill, footTone).lerp(dark, footMark.claw * .96)
       .multiplyScalar(grain * (1 - scales * .15)).toArray(colors, j);
   }
@@ -193,60 +232,70 @@ function createSkin(bones) {
 export function makeCheckpointBirdModel(root) {
   const body = new T.Bone();
   body.name = 'Body';
-  const head = joint(body, 'Head', 0, .565, -.218);
-  const jaw = joint(head, 'Lower bill', 0, .045, -.119);
-  const tail = joint(body, 'Tail', 0, .32, .35);
+  const head = joint(body, 'Head', 0, .560, -.388);
+  const jaw = joint(head, 'Lower bill', 0, .002, -.202);
+  const tail = joint(body, 'Tail', 0, .32, .38);
   const wings = [-1, 1].map(side => {
     const label = side < 0 ? 'Left' : 'Right';
-    const wing = joint(body, label + ' shoulder', side * .143, .456, -.015);
+    const wing = joint(body, label + ' shoulder', side * .157, .478, -.015);
     wing.rotation.order = 'YZX';
-    const wrist = joint(wing, label + ' wingtip', side * .38, 0, .105);
+    const wrist = joint(wing, label + ' wingtip', side * .61, .004, .080);
     const foot = joint(body, label + ' foot', side * .103, .216, .025);
-    for (let i = 0; i < 9; i++) {
-      const t = i / 8;
-      const base = .38 - t * .30;
-      const tip = .99 - t * .55;
-      const sweep = .09 + .43 * Math.sin(t * Math.PI * .83);
-      if (i < 5) {
-        feather(wrist, i % 3 ? blue : indigo, v(side * (base - .38), -.024, -.067 + t * .14),
-          v(side * (tip - .38), -.064, sweep - .105), .079);
-      } else {
-        feather(wing, i % 3 ? blue : indigo, v(side * base, -.024, .038 + t * .14),
-          v(side * tip, -.064, sweep), .073);
-      }
-      feather(wing, i < 3 ? jade : gold, v(side * base, .007, .019 + t * .11),
-        v(side * (base + (tip - base) * .62), -.019, sweep * .70), .069);
-      feather(wing, i % 2 ? coral : red, v(side * base * .82, .027, -.04 + t * .13),
-        v(side * (base + (tip - base) * .28), .002, sweep * .39 + .023), .056);
+    for (let i = 10; i >= 0; i--) {
+      const t = i / 10;
+      const reach = 1.11 - t * .54;
+      const sweep = -.16 + .76 * t;
+      const base = side * (-.053 + .25 * t);
+      feather(wrist, (i < 2 || i % 4 === 0) ? indigo : blue,
+        v(base, -.018, -.099 + t * .159), v(side * reach, -.068, sweep), .087 - t * .016, undefined, side * .073);
+      feather(wrist, i < 3 ? jade : jade.clone().lerp(blue, t * .58),
+        v(base - side * .07, .018, -.086 + t * .126),
+        v(side * reach * .56, -.034, sweep * .69 + .036), .063, undefined, side * .037);
     }
-    inset(head, pink.clone().multiplyScalar(.77), v(side * .110, .151, -.113), [.024, .044, .044]);
-    inset(head, cream, v(side * .123, .151, -.116), [.013, .032, .034]);
-    inset(head, gold, v(side * .132, .151, -.125), [.009, .022, .023]);
-    inset(head, dark, v(side * .140, .152, -.127), [.005, .012, .012]);
-    inset(head, dark, v(side * .096, .141, -.286), [.011, .011, .022]);
+    for (let i = 11; i >= 0; i--) {
+      const t = i / 11;
+      const start = .053 + t * .63;
+      const sweep = .31 + .23 * t;
+      feather(wing, i % 4 === 1 ? indigo : blue, v(side * start, -.017, .015 + t * .08),
+        v(side * (start + .17 + t * .07), -.070, sweep), .065);
+      feather(wing, i % 3 ? gold : gold.clone().lerp(coral, .26), v(side * (start - .022), .018, -.010),
+        v(side * (start + .145), -.026, sweep * .65), .055);
+      feather(wing, i % 2 ? coral : red, v(side * (start - .024), .026, -.037),
+        v(side * (start + .105), -.003, sweep * .39), .055);
+    }
+    inset(head, pink.clone().multiplyScalar(.72), v(side * .099, .084, -.153), [.024, .044, .044]);
+    inset(head, cream, v(side * .115, .085, -.158), [.013, .032, .033]);
+    inset(head, gold, v(side * .125, .085, -.164), [.009, .022, .023]);
+    inset(head, dark, v(side * .132, .085, -.168), [.005, .012, .012]);
+    inset(head, dark, v(side * .093, .112, -.325), [.012, .014, .028]);
     return { wing, wrist, foot, side };
   });
-  const lower = new T.SphereGeometry(1, 18, 12).scale(.087, .035, .159);
-  lower.translate(0, -.047, -.138);
-  markGeometry(jaw, lower, bill);
-  inset(jaw, dark, v(0, -.025, -.14), [.064, .018, .127]);
-  for (let i = -2; i <= 2; i++) {
-    feather(tail, [blue, coral, gold, coral, blue][i + 2],
-      v(i * .037, .017, .015), v(i * .093, -.10 + Math.abs(i) * .025, .63 - Math.abs(i) * .071), .061);
+  lowerBill(jaw);
+  inset(jaw, dark, v(0, -.025, -.244), [.078, .019, .19]);
+  for (let i = -3; i <= 3; i++) {
+    feather(tail, [blue, indigo, coral, gold, coral, indigo, blue][i + 3],
+      v(i * .029, .029, .013), v(i * .088, -.17 + Math.abs(i) * .035, 1.12 - Math.abs(i) * .095),
+      .073, undefined, i * .027);
   }
   for (const [i, color] of [blue, jade, coral].entries()) {
-    feather(head, color, v(0, .22, .013), v((i - 1) * .058, .342 + i * .022, .251 + i * .031), .039);
+    feather(head, color, v(0, .157, -.052), v((i - 1) * .044, .245 + i * .018, .236 + i * .026), .033);
   }
-  for (let i = 0; i < 10; i++) {
-    const angle = i * Math.PI / 5;
-    const x = Math.sin(angle), z = Math.cos(angle);
-    feather(head, cream, v(x * .119, .001, z * .109),
-      v(x * .196, -.107 - Math.max(0, -z) * .024, z * .206), .046);
+  for (let i = 0; i < 18; i++) {
+    const angle = i * Math.PI / 9;
+    const x = Math.sin(angle), y = Math.cos(angle);
+    const normal = v(x, y, -.12).normalize();
+    feather(body, cream.clone().lerp(bill, i % 3 * .10),
+      v(x * .104, .555 + y * .108, -.331),
+      v(x * .231, .544 + y * .191, -.112 + Math.abs(x) * .025),
+      .050, normal, .023);
+    feather(body, cream, v(x * .119, .557 + y * .118, -.348),
+      v(x * .186, .547 + y * .173, -.208), .049, normal, -.021);
   }
   const bones = [body, head, jaw, tail, ...wings.flatMap(({ wing, wrist, foot }) => [wing, wrist, foot])];
   const surface = createSkin({
     head: bones.indexOf(head), tail: bones.indexOf(tail),
     leftWing: bones.indexOf(wings[0].wing), rightWing: bones.indexOf(wings[1].wing),
+    leftWrist: bones.indexOf(wings[0].wrist), rightWrist: bones.indexOf(wings[1].wrist),
     leftFoot: bones.indexOf(wings[0].foot), rightFoot: bones.indexOf(wings[1].foot)
   });
   bindSkinnedSurface(root, body, surface, skin, bones, 'Checkpoint bird skin');

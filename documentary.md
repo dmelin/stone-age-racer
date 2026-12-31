@@ -441,3 +441,13 @@ The local `?bird=study` view loads only the game bird, a neutral ground, and stu
 > hold the wings straight out, not up
 
 Each foot now has three splayed front toes, a rear grip toe, and tapered dark talons. The toes and talons are sculpted into the connected skin and continue to move with the existing foot bones. The study holds the wings straight out at shoulder height and frames both tips. Checked the toe silhouettes and the new pose in the live study.
+
+## 42 · Long-winged bird silhouette
+
+> follow this guide
+>
+> one mesh, rigged.. or we will get weird seams
+
+Used the right-hand reference for a long hooked bill, hunched neck, two-layer cream ruff, narrower breast, long primary feathers, and a tapered tail. The bird still uses one indexed skinned mesh and one ten-bone skeleton. The main surface connects the body, neck, upper bill, feet, and wing roots. Blended shoulder and wrist weights carry the new wing shape through the folds. The study keeps the wings horizontal and frames the longer span.
+
+Checked the live study from front and side views, verified a 3.75-unit span with the wings out, and adjusted the folded pose until the feathers cleared the level perch in the rig test.

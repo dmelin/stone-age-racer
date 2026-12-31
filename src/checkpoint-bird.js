@@ -58,12 +58,13 @@ export function makeCheckpointBird(scene, arches) {
     head.rotation.x = -.12 * (1 - spread) - .18 * spread + climb * .18;
     jaw.rotation.x = -climb * .42;
     for (const { wing, wrist, foot, side } of wings) {
-      wrist.rotation.z = side * (-.22 * (1 - spread) + flap * spread * .16);
+      wrist.rotation.y = side * .08 * (1 - spread);
+      wrist.rotation.z = side * (-.03 * (1 - spread) + flap * spread * .15);
       foot.rotation.x = spread * (.68 - landing * .54);
       foot.position.y = .216 + perches[gate].feet[side < 0 ? 0 : 1] * (1 - spread);
-      wing.rotation.x = .99 * (1 - spread);
+      wing.rotation.x = .49 * (1 - spread);
       wing.rotation.y = side * (-1.47 * (1 - spread) - .08 * spread);
-      wing.rotation.z = side * (-.36 * (1 - spread)
+      wing.rotation.z = side * (-.08 * (1 - spread)
         + spread * (.16 + flap * (.14 + Math.max(climb, landing) * .54)));
     }
   }
