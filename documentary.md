@@ -519,3 +519,13 @@ The Eight's takeoff and landing shoulders now use the same granular dirt texture
 Both tracks now have two banked bends and two uneven stretches with staggered potholes. The outside of each bend rises, and the potholes dip roughly 24 to 27 centimetres into raised dirt. The road mesh and suspension use the same height profile, so the wheels follow the visible surface.
 
 Checked the crossover from the normal race camera in WebGL. In simulation, all six AI completed a lap on both tracks and the lower crossing stayed flat. Jump tests at 10 to 14 metres per second still cleared it.
+
+## 50 · Crash wheels and Crossroads
+
+> when a car crashes (dizzy) - also have all four wheels fall to the sides, to pop back in place when the car can drive again.. and lets add a third track with a long straight section, tight curves, multiple crossings, jumps
+
+All four wheels tumble outward when a driver is stunned and snap back as the dizzy timer ends. The animation uses the existing timer for players and rivals. It moves the visible wheels while the suspension and collision system retain their normal contact points.
+
+Crossroads adds a 331-metre lap with a long start straight, tight end bends, and two crossings. Cars first drive through both crossings on the flat straight and later jump back over the same straight from opposite directions. Both jumps reuse the gravel-banked log construction. The layout has five ordered checkpoint arches.
+
+Started Crossroads with a six-car grid in the browser. At 12 metres per second the simulation cleared both crossings, and six AI completed two laps each. Wheel checks verified the outward fall, the return after a stun, and the race reset.

@@ -81,14 +81,21 @@ export function makeDriver(scene, number, scale, colors, type = vehicleTypes.sta
     pitchRate: 0,
     rollRate: 0,
     dizzy: 0,
+    wheelFall: 0,
     rockCooldown: 0,
     lastStunRock: null,
     lastLoggedRock: null,
     rockLogDelay: 0,
-    wheels: car.wheels.map(wheel => ({
-      ...wheel, baseHeight: wheel.steer.position.y, lift: 0, springSpeed: 0, contact: null,
-      compression: 0, compressionSpeed: 0, touchdownIn: -1, touchdownKick: 0
-    }))
+    wheels: car.wheels.map(wheel => {
+      const falling = new T.Group();
+      wheel.steer.add(falling);
+      falling.add(wheel.spin);
+      return {
+        ...wheel, baseHeight: wheel.steer.position.y, lift: 0, springSpeed: 0, contact: null,
+        compression: 0, compressionSpeed: 0, touchdownIn: -1, touchdownKick: 0,
+        falling
+      };
+    })
   };
 }
 
@@ -109,6 +116,7 @@ export function resetDriver(driver) {
   driver.rideAcceleration.set(0, 0, 0);
   driver.heaveRate = driver.pitchRate = driver.rollRate = 0;
   driver.dizzy = 0;
+  updateCrashWheels(driver, 0);
   driver.rockCooldown = 0;
   driver.lastStunRock = null;
   driver.lastLoggedRock = null;
@@ -125,6 +133,20 @@ export function resetDriver(driver) {
     wheel.steer.position.y = wheel.baseHeight;
     wheel.spin.rotation.x = 0;
     wheel.steer.rotation.y = 0;
+  }
+}
+
+export function updateCrashWheels(driver, dt) {
+  driver.wheelFall = driver.dizzy > 0 ? Math.min(1, driver.wheelFall + dt / .25) : 0;
+  const fall = T.MathUtils.smoothstep(driver.wheelFall, 0, 1);
+  for (const wheel of driver.wheels) {
+    const side = Math.sign(wheel.steer.position.x);
+    wheel.falling.position.set(
+      side * fall * (wheel.front ? .85 : 1.08),
+      (wheel.width * .5 - wheel.radius) * fall + Math.sin(Math.PI * fall) * .19,
+      fall * (wheel.front ? -.18 : .23)
+    );
+    wheel.falling.rotation.z = -side * fall * Math.PI / 2;
   }
 }
 

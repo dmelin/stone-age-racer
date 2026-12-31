@@ -3,25 +3,36 @@ import * as T from 'three';
 export const halfWidth = 3.05;
 const fenceOffset = halfWidth + 5;
 const loopScale = 1.8;
-export const trackId = new URLSearchParams(globalThis.location?.search ?? '').get('track') === 'eight'
-  ? 'eight' : 'dirt';
+const requestedTrack = new URLSearchParams(globalThis.location?.search ?? '').get('track');
+export const trackId = ['eight', 'crossroads'].includes(requestedTrack) ? requestedTrack : 'dirt';
 export const isEight = trackId === 'eight';
+export const isCrossroads = trackId === 'crossroads';
+export const trackName = { dirt: 'Dirt Loop', eight: 'The Eight', crossroads: 'Crossroads' }[trackId];
 const dirtPoints = [
   [0, 0], [-1, 8], [-7, 13], [-16, 11], [-19, 4], [-13, -1],
   [-16, -8], [-12, -15], [-3, -16], [3, -11], [1, -6]
 ].map(([x, z]) => new T.Vector3(x * loopScale, 0, z * loopScale));
+const crossroadsPoints = [
+  [-32, 0], [0, 0], [33, 0], [45, 0], [49, -6], [48, -22],
+  [40, -30], [24, -30], [16, -24], [16, -14], [16, 0], [16, 16],
+  [13, 24], [7, 27], [-7, 27], [-14, 23], [-16, 16], [-16, 0],
+  [-16, -17], [-20, -25], [-34, -28], [-46, -23], [-50, -12], [-47, -4], [-42, 0]
+].map(([x, z]) => new T.Vector3(x, 0, z));
 const points = isEight ? Array.from({ length: 64 }, (_, i) => {
   const angle = 2 * Math.PI * i / 64;
   return new T.Vector3(34 * Math.sin(angle), 0, 21 * Math.sin(2 * angle));
-}) : dirtPoints;
+}) : isCrossroads ? crossroadsPoints : dirtPoints;
 const loop = new T.CatmullRomCurve3(points, true, 'centripetal');
 
-const sections = isEight ? 480 : 320;
-if (isEight) loop.arcLengthDivisions = sections * 4;
+const sections = isCrossroads ? 760 : isEight ? 480 : 320;
+if (trackId !== 'dirt') loop.arcLengthDivisions = sections * 4;
 export const trackLength = loop.getLength();
 export const finishMeter = isEight ? 6.4 : 0;
 export const gridMeter = isEight ? -1.40 : -5.2;
 export const crossoverMeter = isEight ? trackLength / 2 : null;
+export const crossoverMeters = isCrossroads
+  ? [10, 17].map(index => loop.getLengths()[Math.round(index * loop.arcLengthDivisions / points.length)])
+  : crossoverMeter === null ? [] : [crossoverMeter];
 const dirtRepeats = Math.round(trackLength / 4.5);
 const samples = Array.from({ length: sections + 1 }, (_, i) => {
   const t = i / sections;
@@ -69,7 +80,7 @@ export function isInfield(x, z, clearance = 0) {
 }
 
 // Bridge the outside of recessed bends so the fence never crosses itself.
-const ordered = samples.slice(0, -1).flatMap(sample => isEight
+const ordered = samples.slice(0, -1).flatMap(sample => trackId !== 'dirt'
   ? [sample.fence, sample.point.clone().addScaledVector(sample.outward, -fenceOffset)] : [sample.fence])
   .sort((a, b) => a.x - b.x || a.z - b.z);
 function hullSide(points) {
@@ -149,7 +160,7 @@ export function makeTrack(scene, tireTracks, mounds) {
   let textureDistance = 0;
   let previousCenterHeight = 0;
   rows.forEach((distance, row) => {
-    if (isEight) {
+    if (trackId !== 'dirt') {
       trackPosition(distance, 0, point);
       const centerHeight = mounds?.heightAt(point.x, point.z) ?? 0;
       if (row > 0) textureDistance += Math.hypot(distance - rows[row - 1], centerHeight - previousCenterHeight);
@@ -160,7 +171,7 @@ export function makeTrack(scene, tireTracks, mounds) {
       trackPosition(distance, (ratio * 2 - 1) * halfWidth, point);
       const y = .005 + (mounds?.heightAt(point.x, point.z) ?? 0);
       positions.push(point.x, y, point.z);
-      uv.push(ratio, (isEight ? textureDistance : distance) / trackLength * dirtRepeats);
+      uv.push(ratio, (trackId !== 'dirt' ? textureDistance : distance) / trackLength * dirtRepeats);
       if (row + 1 < rows.length && column < columns) {
         const a = row * stride + column;
         indices.push(a, a + stride, a + 1, a + 1, a + stride, a + stride + 1);

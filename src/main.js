@@ -3,7 +3,7 @@ import { makeArchVines } from './arch-vines.js';
 import { gateCount, makeArches, makeLapTracker, recordCrossing } from './checkpoints.js';
 import { makeCheckpointBird } from './checkpoint-bird.js';
 import { makeDizzyMarkers } from './dizzy-markers.js';
-import { bumpCars, coastAirborne, coastDizzy, driveRival, groundSpeedFactor, hitLargeRocks, makeDriver, resetDriver, resetRival, rideOverRocks, steerPlayer, updateRockRecovery } from './driving.js';
+import { bumpCars, coastAirborne, coastDizzy, driveRival, groundSpeedFactor, hitLargeRocks, makeDriver, resetDriver, resetRival, rideOverRocks, steerPlayer, updateCrashWheels, updateRockRecovery } from './driving.js';
 import { makeGround } from './ground.js';
 import { makeFoliage, makeLeafDebris } from './foliage.js';
 import { makeDinosaur, makeDinoHabitat } from './dinosaur.js';
@@ -13,7 +13,7 @@ import { shuffledRaceColors } from './race-colors.js';
 import { makeRacePresentation } from './race-presentation.js';
 import { makeRoadBumps, roadMounds } from './road-bumps.js';
 import { lapsPerRace, racesPerSeries, restartDelay, stageRivals } from './race-series.js';
-import { containBuggy, makeTrack, startingYaw, trackId, trackPosition } from './track.js';
+import { containBuggy, makeTrack, startingYaw, trackId, trackName, trackPosition } from './track.js';
 import { makeFocus } from './focus.js';
 import { makeWheelSpray } from './wheel-spray.js';
 import { makeTireTracks } from './tire-tracks.js';
@@ -115,7 +115,7 @@ function start(renderer) {
   const trackSelect = document.querySelector('#track-select');
   const opponentSelect = document.querySelector('#opponents');
   trackSelect.value = trackId;
-  document.querySelector('#track-name').textContent = trackId === 'eight' ? 'THE EIGHT' : 'DIRT LOOP';
+  document.querySelector('#track-name').textContent = trackName.toUpperCase();
   const requestedOpponents = options.get('opponents');
   if (['1', '2', '3', '4', '5'].includes(requestedOpponents)) opponentSelect.value = requestedOpponents;
   const requestedVehicle = options.get('vehicle');
@@ -393,7 +393,7 @@ function start(renderer) {
   trackSelect.addEventListener('change', () => {
     const form = new FormData(setup);
     const next = new URL(location.href);
-    if (trackSelect.value === 'eight') next.searchParams.set('track', 'eight');
+    if (trackSelect.value !== 'dirt') next.searchParams.set('track', trackSelect.value);
     else next.searchParams.delete('track');
     next.searchParams.set('vehicle', form.get('vehicle'));
     next.searchParams.set('opponents', form.get('opponents'));
@@ -549,6 +549,7 @@ function start(renderer) {
     spray.upload();
     raceLog.save(now);
     presentation.apply(accumulator / physicsStep);
+    for (const { driver } of entries) updateCrashWheels(driver, paused ? 0 : dt);
     updateDizzyMarkers(now);
     const cameraTarget = watched();
     const cameraSpeedFactor = buggy ? speedFactor : 1;

@@ -1,8 +1,8 @@
 import * as T from 'three';
 import { randomFrom } from './buggy.js';
-import { crossoverMeter, halfWidth, isEight, makeDirtTexture, trackLength, trackPosition } from './track.js';
+import { crossoverMeters, halfWidth, isCrossroads, isEight, makeDirtTexture, trackLength, trackPosition } from './track.js';
 
-const bumps = (isEight ? [] : [
+const bumps = (crossoverMeters.length ? [] : [
   {
     meter: 20, radius: .12, crest: .27, bank: 1.65, runout: 1.58, name: 'thin'
   },
@@ -17,20 +17,20 @@ const bumps = (isEight ? [] : [
 });
 
 const logReach = halfWidth + .61;
-const crossover = crossoverMeter === null ? null : (() => {
+const crossings = crossoverMeters.map((crossoverMeter, index) => {
   const center = trackPosition(crossoverMeter, 0, new T.Vector3());
   const forward = trackPosition(crossoverMeter + .5, 0, new T.Vector3())
     .sub(trackPosition(crossoverMeter - .5, 0, new T.Vector3())).normalize();
   const right = new T.Vector3(-forward.z, 0, forward.x);
   const log = {
     center: center.clone().addScaledVector(forward, -5.23).setY(1.15),
-    forward, right, radius: .435, seed: 8.3, name: 'crossover'
+    forward, right, radius: .435, seed: 8.3 + index * 3, name: index === 0 ? 'crossover' : 'crossover-2'
   };
-  return { center, forward, right, log };
-})();
+  return { center, forward, right, log, meter: crossoverMeter };
+});
 
 // Each feature is confined to its own stretch and fades back to grade.
-const elevation = (isEight
+const elevation = (isCrossroads ? [] : isEight
   ? [[.245, 8.5, .47, false], [.35, 7, .30, true], [.742, 8.5, .44, false], [.84, 7, .28, true]]
   : [[.235, 8, .43, false], [.41, 7, .27, true], [.62, 8, .40, false], [.80, 7, .28, true]]
 ).map(([fraction, length, height, rutted]) => {
@@ -103,8 +103,7 @@ function crossingBank(along, signedAcross) {
   return .53 * catchBank * width;
 }
 
-function crossoverHeight(x, z) {
-  if (!crossover) return 0;
+function crossoverHeight(crossover, x, z) {
   const dx = x - crossover.center.x, dz = z - crossover.center.z;
   if (dx * dx + dz * dz > 16 ** 2) return 0;
   return crossingBank(dx * crossover.forward.x + dz * crossover.forward.z,
@@ -141,8 +140,11 @@ function logHeight(bump, x, z) {
 }
 
 function groundHeight(x, z, includeLogs) {
-  let height = Math.max(crossoverHeight(x, z), elevationHeight(x, z));
-  if (includeLogs && crossover) height = Math.max(height, logHeight(crossover.log, x, z));
+  let height = elevationHeight(x, z);
+  for (const crossing of crossings) {
+    height = Math.max(height, crossoverHeight(crossing, x, z));
+    if (includeLogs) height = Math.max(height, logHeight(crossing.log, x, z));
+  }
   for (const bump of bumps) {
     const dx = x - bump.center.x, dz = z - bump.center.z;
     if (dx * dx + dz * dz > 25) continue;
@@ -157,14 +159,17 @@ function groundHeight(x, z, includeLogs) {
 }
 
 export const roadMounds = {
-  meters: [...(crossover ? [-13, -9, -5.3, 4.7, 8, 11].map(offset => crossoverMeter + offset) : bumps.map(bump => bump.meter)),
+  meters: [...crossings.flatMap(({ meter }) => [-13, -9, -5.3, 4.7, 8, 11].map(offset => meter + offset)),
+    ...bumps.map(bump => bump.meter),
     ...elevation.filter(feature => feature.rutted).map(feature => feature.meter)],
   heightAt: (x, z) => groundHeight(x, z, false)
 };
 export const roadHeightAt = (x, z) => groundHeight(x, z, true);
 
 export function roadBumpAt(x, z) {
-  if (crossover && Math.max(crossoverHeight(x, z), logHeight(crossover.log, x, z)) > .035) return 'crossover';
+  for (const crossing of crossings) {
+    if (Math.max(crossoverHeight(crossing, x, z), logHeight(crossing.log, x, z)) > .035) return crossing.log.name;
+  }
   for (const bump of bumps) {
     const dx = x - bump.center.x, dz = z - bump.center.z;
     const distance = dx * bump.forward.x + dz * bump.forward.z;
@@ -214,7 +219,7 @@ function barkTexture(rugged = false) {
   return map;
 }
 
-function makeCrossingEarth(scene) {
+function makeCrossingEarth(scene, crossover, dirt) {
   const columns = 48, rows = 132, stride = columns + 1;
   const vertices = [], colors = [], uv = [], indices = [];
   for (let row = 0; row <= rows; row++) {
@@ -240,7 +245,7 @@ function makeCrossingEarth(scene) {
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const earth = new T.Mesh(geometry, new T.MeshStandardMaterial({
-    map: makeDirtTexture(false), roughness: 1, vertexColors: true, transparent: true, depthWrite: false
+    map: dirt, roughness: 1, vertexColors: true, transparent: true, depthWrite: false
   }));
   earth.renderOrder = -2;
   earth.name = 'Crossover earth bank';
@@ -316,20 +321,23 @@ function logMeshes(bump, bark, endgrain) {
 }
 
 export function makeRoadBumps(scene) {
-  const bark = new T.MeshStandardMaterial({ roughness: .97, color: 0xc3ac91, map: barkTexture(Boolean(crossover)) });
+  const bark = new T.MeshStandardMaterial({ roughness: .97, color: 0xc3ac91, map: barkTexture(crossings.length > 0) });
   const endgrain = new T.MeshStandardMaterial({ roughness: .93, vertexColors: true });
   const clod = new T.MeshStandardMaterial({ roughness: 1, flatShading: true });
   const chip = new T.IcosahedronGeometry(1, 0);
   const pose = new T.Object3D();
   const color = new T.Color();
-  if (crossover) makeCrossingEarth(scene);
-  for (const bump of crossover ? [crossover.log] : bumps) {
+  if (crossings.length) {
+    const dirt = makeDirtTexture(false);
+    for (const crossing of crossings) makeCrossingEarth(scene, crossing, dirt);
+  }
+  for (const bump of [...bumps, ...crossings.map(crossing => crossing.log)]) {
     const group = new T.Group();
     group.position.copy(bump.center);
     group.rotation.y = Math.atan2(-bump.forward.x, -bump.forward.z);
     group.add(...logMeshes(bump, bark, endgrain));
 
-    const crossingLog = bump === crossover?.log;
+    const crossingLog = crossings.find(crossing => crossing.log === bump);
     const debris = new T.InstancedMesh(chip, clod, crossingLog ? 143 : 31);
     const random = randomFrom(Math.floor(bump.seed * 100));
     for (let i = 0; i < debris.count; i++) {
@@ -337,7 +345,7 @@ export function makeRoadBumps(scene) {
       const across = sign * (crossingLog ? 2.0 + random() ** .80 * 2.60 : 1.85 + random() ** .65 * 1.63);
       const distance = crossingLog ? .80 - random() ** 1.42 * 9.2 : (random() - .56) * 2.75;
       const scale = .031 + random() ** 2 * (crossingLog ? .15 : .082);
-      const sweep = crossingLog ? crossoverHeight(
+      const sweep = crossingLog ? crossoverHeight(crossingLog,
         bump.center.x + bump.right.x * across + bump.forward.x * distance,
         bump.center.z + bump.right.z * across + bump.forward.z * distance
       ) - bump.center.y : bankHeight(bump, distance, across, true);
