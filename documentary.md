@@ -451,3 +451,13 @@ Each foot now has three splayed front toes, a rear grip toe, and tapered dark ta
 Used the right-hand reference for a long hooked bill, hunched neck, two-layer cream ruff, narrower breast, long primary feathers, and a tapered tail. The bird still uses one indexed skinned mesh and one ten-bone skeleton. The main surface connects the body, neck, upper bill, feet, and wing roots. Blended shoulder and wrist weights carry the new wing shape through the folds. The study keeps the wings horizontal and frames the longer span.
 
 Checked the live study from front and side views, verified a 3.75-unit span with the wings out, and adjusted the folded pose until the feathers cleared the level perch in the rig test.
+
+## 43 · Forward-facing perches and dusty takeoffs
+
+> ok, turn the bird around so it wont have to turn around twice every time it flies
+>
+> and make it take off in a dust of .. dust and a few feathers
+
+Each perch faces the next perch in checkpoint order. The bird turns into that heading during the descent and keeps it for the next launch. Takeoff shakes a small dust burst off the rock and releases five tumbling feathers. The dust uses the existing wheel particle renderer with the arch surface as its starting height.
+
+Checked all five headings and launches, including the lap wrap. An airborne retarget produces no additional burst. Verified the effect from the normal race camera.

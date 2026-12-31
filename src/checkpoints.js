@@ -178,7 +178,7 @@ export function makeArches(scene, onArch) {
   });
   const signGeometry = new T.PlaneGeometry(1.35, 1.35);
   const footings = [];
-  gates.forEach(({ meter, center, forward, right }, i) => {
+  gates.forEach(({ center, forward, right }, i) => {
     const { geometry, contacts } = caveArch(i + 1);
     const arch = new T.Mesh(geometry, stone);
     arch.position.copy(center);
@@ -196,7 +196,7 @@ export function makeArches(scene, onArch) {
       });
     }
     scene.add(arch);
-    onArch?.({ arch, center, forward, right, approach: trackPosition(meter - 4.5, 0, new T.Vector3()) });
+    onArch?.({ arch, center, forward, right });
   });
   return footings;
 }

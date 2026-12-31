@@ -66,7 +66,6 @@ function start(renderer) {
   makeRoadBumps(scene);
   const archSurfaces = [];
   rocks.push(...makeArches(scene, surface => archSurfaces.push(surface)));
-  const checkpointBird = playerEnabled ? makeCheckpointBird(scene, archSurfaces) : null;
   const leafDebris = makeLeafDebris(scene);
   const habitat = makeDinoHabitat();
   const foliage = makeFoliage(scene, leafDebris, habitat.foodPositions);
@@ -90,6 +89,7 @@ function start(renderer) {
   main.classList.toggle('spectating', !playerEnabled);
   const standings = document.querySelector('.standings tbody');
   const spray = makeWheelSpray(scene, garage);
+  const checkpointBird = playerEnabled ? makeCheckpointBird(scene, archSurfaces, spray.launchDust) : null;
   const updateDizzyMarkers = makeDizzyMarkers(scene, garage);
   const camera = new T.PerspectiveCamera(38, 1, .2, 100);
   const focus = makeFocus(renderer, camera);

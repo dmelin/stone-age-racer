@@ -73,14 +73,14 @@ export function makeWheelSpray(scene, drivers) {
   let cursor = 0;
   let changed = false;
 
-  function spawn(radius, speed, backX, backZ, onDirt, gravel) {
+  function spawn(radius, speed, backX, backZ, onDirt, gravel, surfaceY) {
     const particle = pool[cursor];
     cursor = (cursor + 1) % capacity;
     const spread = (random() - .5) * (gravel ? 4.2 : 2.3);
     const kick = speed * (gravel ? .23 + random() * .28 : .09 + random() * .13);
     particle.x = contact.x + backX * radius * .62 - backZ * spread * radius * .19;
     particle.z = contact.z + backZ * radius * .62 + backX * spread * radius * .19;
-    particle.y = roadHeightAt(contact.x, contact.z) + (gravel ? .065 : .105);
+    particle.y = (surfaceY ?? roadHeightAt(contact.x, contact.z)) + (gravel ? .065 : .105);
     particle.dx = backX * kick - backZ * spread;
     particle.dz = backZ * kick + backX * spread;
     particle.dy = gravel ? 1.15 + random() * 2.35 + radius * speed * .24 : .22 + random() * .35;
@@ -97,9 +97,24 @@ export function makeWheelSpray(scene, drivers) {
     particle.g = color.g;
     particle.b = color.b;
     changed = true;
+    return particle;
   }
 
   return {
+    launchDust(origin, yaw) {
+      for (let i = 0; i < 13; i++) {
+        const angle = yaw + i * Math.PI * 2 / 13 + (random() - .5) * .28;
+        const x = Math.sin(angle), z = Math.cos(angle);
+        contact.copy(origin);
+        contact.x += x * random() * .28;
+        contact.z += z * random() * .28;
+        const puff = spawn(.18 + random() * .15, 5 + random() * 5, x, z, false, false, origin.y);
+        puff.alpha = .67;
+        puff.size *= 1.18;
+        puff.dy += .35;
+      }
+    },
+
     resize(renderer) {
       renderer.getDrawingBufferSize(viewport);
       shader.uniforms.viewportHeight.value = viewport.y;

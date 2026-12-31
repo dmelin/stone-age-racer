@@ -1,5 +1,7 @@
 import * as T from 'three';
 import { makeCheckpointBirdModel } from './checkpoint-bird-model.js';
+import { makeCheckpointFeathers } from './checkpoint-feathers.js';
+import { angleDelta } from './race-presentation.js';
 
 const v = (x, y, z) => new T.Vector3(x, y, z);
 const down = v(0, -1, 0);
@@ -7,7 +9,7 @@ const up = v(0, 1, 0);
 const flightSpeed = 34;
 function archPerches(arches) {
   const ray = new T.Raycaster();
-  return arches.map(({ arch, center, forward, right, approach }) => {
+  const points = arches.map(({ arch, center, forward, right }) => {
     arch.updateWorldMatrix(true, false);
     let best;
     for (const across of [-.65, 0, .65]) {
@@ -19,9 +21,12 @@ function archPerches(arches) {
         if (hit && (!best || hit.point.y > best.y)) best = hit.point;
       }
     }
-    const point = best ?? center.clone().add(v(0, 5, 0));
-    const incoming = approach ?? center.clone().addScaledVector(forward, -4.5);
-    const yaw = Math.atan2(point.x - incoming.x, point.z - incoming.z);
+    return best ?? center.clone().add(v(0, 5, 0));
+  });
+  return points.map((point, index) => {
+    const { arch, forward } = arches[index];
+    const outgoing = points.length > 1 ? points[(index + 1) % points.length] : point.clone().add(forward);
+    const yaw = Math.atan2(point.x - outgoing.x, point.z - outgoing.z);
     const feet = [-1, 1].map(side => {
       ray.set(v(side * .103, .45, -.035).applyAxisAngle(up, yaw).add(point), down);
       const hit = ray.intersectObject(arch, false)[0];
@@ -31,17 +36,19 @@ function archPerches(arches) {
   });
 }
 
-export function makeCheckpointBird(scene, arches) {
+export function makeCheckpointBird(scene, arches, launchDust) {
   const perches = archPerches(arches);
   const root = new T.Group();
   root.name = 'Checkpoint bird';
   scene.add(root);
   const { body, head, jaw, tail, wings } = makeCheckpointBirdModel(root);
+  const feathers = makeCheckpointFeathers(scene);
   const departure = new T.Vector3();
-  let gate = 0, elapsed = 0, duration = 0, time = 0, heading = 0;
+  let gate = 0, elapsed = 0, duration = 0, time = 0, heading = 0, departureYaw = 0;
 
   function reset() {
     gate = elapsed = duration = time = 0;
+    feathers.reset();
     root.visible = perches.length > 0;
     if (!root.visible) return;
     root.position.copy(perches[0].point);
@@ -75,9 +82,14 @@ export function makeCheckpointBird(scene, arches) {
     reset,
     follow(nextGate) {
       if (gate === nextGate || !perches[nextGate]) return;
+      if (elapsed >= duration) {
+        launchDust?.(root.position, root.rotation.y);
+        feathers.burst(root.position, root.rotation.y);
+      }
       gate = nextGate;
       elapsed = 0;
       departure.copy(root.position);
+      departureYaw = root.rotation.y;
       const target = perches[gate].point;
       duration = Math.max(.40, departure.distanceTo(target) / flightSpeed);
       heading = Math.atan2(departure.x - target.x, departure.z - target.z);
@@ -85,12 +97,12 @@ export function makeCheckpointBird(scene, arches) {
     step(dt) {
       if (!root.visible) return;
       time += dt;
+      feathers.step(dt);
       elapsed = Math.min(duration, elapsed + dt);
       const target = perches[gate];
       if (!duration || elapsed >= duration) {
         root.position.copy(target.point);
-        const turn = Math.atan2(Math.sin(target.yaw - root.rotation.y), Math.cos(target.yaw - root.rotation.y));
-        root.rotation.y += turn * (1 - Math.exp(-10 * dt));
+        root.rotation.y += angleDelta(target.yaw, root.rotation.y);
         pose(0);
         return;
       }
@@ -101,8 +113,8 @@ export function makeCheckpointBird(scene, arches) {
       const travel = T.MathUtils.smootherstep(t, 0, 1);
       root.position.lerpVectors(departure, target.point, travel);
       root.position.y += Math.sin(Math.PI * t) * 3.2;
-      const turn = Math.atan2(Math.sin(heading - root.rotation.y), Math.cos(heading - root.rotation.y));
-      root.rotation.y += turn * (1 - Math.exp(-24 * dt * T.MathUtils.smoothstep(t, 0, .23)));
+      const launchHeading = departureYaw + angleDelta(heading, departureYaw) * T.MathUtils.smoothstep(t, 0, .25);
+      root.rotation.y = launchHeading + angleDelta(target.yaw, launchHeading) * T.MathUtils.smoothstep(t, .64, 1);
       pose(spread, climb, landing);
     }
   };
