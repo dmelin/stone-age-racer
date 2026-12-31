@@ -134,18 +134,21 @@ export function makeTrack(scene, tireTracks, mounds) {
   const columns = mounds ? 24 : 1;
   const stride = columns + 1;
   const point = new T.Vector3();
-  const textureDistance = new Float32Array(stride);
+  let textureDistance = 0;
+  let previousCenterHeight = 0;
   rows.forEach((distance, row) => {
+    if (isEight) {
+      trackPosition(distance, 0, point);
+      const centerHeight = mounds?.heightAt(point.x, point.z) ?? 0;
+      if (row > 0) textureDistance += Math.hypot(distance - rows[row - 1], centerHeight - previousCenterHeight);
+      previousCenterHeight = centerHeight;
+    }
     for (let column = 0; column <= columns; column++) {
       const ratio = column / columns;
       trackPosition(distance, (ratio * 2 - 1) * halfWidth, point);
       const y = .005 + (mounds?.heightAt(point.x, point.z) ?? 0);
-      if (isEight && row > 0) {
-        const previous = ((row - 1) * stride + column) * 3;
-        textureDistance[column] += Math.hypot(point.x - positions[previous], y - positions[previous + 1], point.z - positions[previous + 2]);
-      }
       positions.push(point.x, y, point.z);
-      uv.push(ratio, (isEight ? textureDistance[column] : distance) / trackLength * dirtRepeats);
+      uv.push(ratio, (isEight ? textureDistance : distance) / trackLength * dirtRepeats);
       if (row + 1 < rows.length && column < columns) {
         const a = row * stride + column;
         indices.push(a, a + stride, a + 1, a + 1, a + stride, a + stride + 1);

@@ -21,7 +21,12 @@ const crossover = crossoverMeter === null ? null : (() => {
   const center = trackPosition(crossoverMeter, 0, new T.Vector3());
   const forward = trackPosition(crossoverMeter + .5, 0, new T.Vector3())
     .sub(trackPosition(crossoverMeter - .5, 0, new T.Vector3())).normalize();
-  return { center, forward, right: new T.Vector3(-forward.z, 0, forward.x) };
+  const right = new T.Vector3(-forward.z, 0, forward.x);
+  const log = {
+    center: center.clone().addScaledVector(forward, -4.90).setY(1.34),
+    forward, right, radius: .38, seed: 8.3, name: 'crossover'
+  };
+  return { center, forward, right, log };
 })();
 
 function crossoverHeight(x, z) {
@@ -37,7 +42,7 @@ function crossoverHeight(x, z) {
   if (along < crest) {
     const rise = T.MathUtils.clamp((along + 13.55) / 8.82, 0, 1);
     const lip = 1 - T.MathUtils.smoothstep(along, crest - .055, crest);
-    return 2.06 * rise ** 1.49 * lip * width;
+    return 1.98 * rise ** 1.47 * lip * width;
   }
   if (along <= 4.7 || along > 12.5) return 0;
   const catchBank = T.MathUtils.smoothstep(along, 4.7, 6.7) * (1 - T.MathUtils.smoothstep(along, 7.2, 12.5));
@@ -62,8 +67,20 @@ function logRadius(bump, across) {
   return bump.radius * (1 + .16 * Math.sin(across * 2.1 + bump.seed) + .065 * Math.cos(across * 6));
 }
 
+function logHeight(bump, x, z) {
+  const dx = x - bump.center.x, dz = z - bump.center.z;
+  const across = dx * bump.right.x + dz * bump.right.z;
+  if (Math.abs(across) >= logReach) return 0;
+  const distance = dx * bump.forward.x + dz * bump.forward.z;
+  const offset = distance - .062 * Math.sin(across * 1.91 + bump.seed);
+  const radius = logRadius(bump, across);
+  return Math.abs(offset) < radius
+    ? bump.center.y + bump.radius * .82 + Math.sqrt(radius ** 2 - offset ** 2) : 0;
+}
+
 function groundHeight(x, z, includeLogs) {
   let height = crossoverHeight(x, z);
+  if (includeLogs && crossover) height = Math.max(height, logHeight(crossover.log, x, z));
   for (const bump of bumps) {
     const dx = x - bump.center.x, dz = z - bump.center.z;
     if (dx * dx + dz * dz > 25) continue;
@@ -72,11 +89,7 @@ function groundHeight(x, z, includeLogs) {
     if (Math.abs(across) >= logReach || Math.abs(distance) > 3.7) continue;
     height = Math.max(height, bankHeight(bump, distance, across, !includeLogs));
     if (!includeLogs) continue;
-    const radius = logRadius(bump, across);
-    const offset = distance - .062 * Math.sin(across * 1.91 + bump.seed);
-    if (Math.abs(offset) < radius) {
-      height = Math.max(height, bump.radius * .82 + Math.sqrt(radius ** 2 - offset ** 2));
-    }
+    height = Math.max(height, logHeight(bump, x, z));
   }
   return height;
 }
@@ -90,7 +103,7 @@ export const roadMounds = {
 export const roadHeightAt = (x, z) => groundHeight(x, z, true);
 
 export function roadBumpAt(x, z) {
-  if (crossoverHeight(x, z) > .035) return 'crossover';
+  if (crossover && Math.max(crossoverHeight(x, z), logHeight(crossover.log, x, z)) > .035) return 'crossover';
   for (const bump of bumps) {
     const dx = x - bump.center.x, dz = z - bump.center.z;
     const distance = dx * bump.forward.x + dz * bump.forward.z;
@@ -196,20 +209,25 @@ export function makeRoadBumps(scene) {
   const chip = new T.IcosahedronGeometry(1, 0);
   const pose = new T.Object3D();
   const color = new T.Color();
-  for (const bump of bumps) {
+  for (const bump of crossover ? [crossover.log] : bumps) {
     const group = new T.Group();
     group.position.copy(bump.center);
     group.rotation.y = Math.atan2(-bump.forward.x, -bump.forward.z);
     group.add(...logMeshes(bump, bark, endgrain));
 
-    const debris = new T.InstancedMesh(chip, clod, 31);
+    const crossingLog = bump === crossover?.log;
+    const debris = new T.InstancedMesh(chip, clod, crossingLog ? 67 : 31);
     const random = randomFrom(Math.floor(bump.seed * 100));
     for (let i = 0; i < debris.count; i++) {
       const sign = i % 2 ? 1 : -1;
       const across = sign * (1.85 + random() ** .65 * 1.63);
-      const distance = (random() - .56) * (bump.twoWay ? 2.1 : 2.75);
+      const distance = crossingLog ? .18 - random() ** 1.26 * 8.5 : (random() - .56) * 2.75;
       const scale = .031 + random() ** 2 * .082;
-      pose.position.set(across, bankHeight(bump, distance, across, true) + scale * .09, -distance);
+      const sweep = crossingLog ? crossoverHeight(
+        bump.center.x + bump.right.x * across + bump.forward.x * distance,
+        bump.center.z + bump.right.z * across + bump.forward.z * distance
+      ) - bump.center.y : bankHeight(bump, distance, across, true);
+      pose.position.set(across, sweep + scale * .09, -distance);
       pose.rotation.set(random(), random() * 6.28, random());
       pose.scale.set(scale * (1 + random() * .65), scale * .48, scale);
       pose.updateMatrix();

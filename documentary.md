@@ -489,3 +489,11 @@ In matched head-on impacts the Heavy rolled the test boulder about 3 metres and 
 Race setup now offers Dirt Loop and The Eight, and switching tracks keeps the selected vehicle and opponent count. The Eight has two lobes and a 232-metre route. Its start line is at the crossing on the flat lane, with the first arch 6.4 metres beyond it. Later in the lap, a dirt takeoff ramp and a low landing bank carry cars over the crossing. The existing wheel-support and gravity simulation determines how far each car flies. Race logs include the track ID.
 
 Verified a six-car starting grid through the track selector, ordered checkpoint and lap counting, and six AI completing a lap in simulation. The low lane stayed flat. Jump tests at 10 to 14 metres per second cleared that lane, while the slower run could undershoot and land on the crossing.
+
+## 47 · Logs at every jump
+
+> the jump, any jump.. should always be a log.. with ramped gravel/dirt.. the log can vary in size (diameter) but it needs to have an inner core, bark etc
+
+The Eight's takeoff now uses the same log construction as the Dirt Loop bumps. A thicker trunk with irregular bark and visible growth rings at both ends sits at the lip of the dirt bank. Gravel lines the approach. Wheel physics samples the log itself, and the dirt texture follows the ramp without stretching into long streaks.
+
+Checked the visible log from the race camera and verified both end caps, the bark material, the tire contact profile, and the flat lower lane. Six AI completed a lap in simulation after the change.
