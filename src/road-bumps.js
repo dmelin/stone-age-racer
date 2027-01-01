@@ -1,8 +1,8 @@
 import * as T from 'three';
 import { randomFrom } from './buggy.js';
-import { crossoverMeters, halfWidth, isCrossroads, isEight, makeDirtTexture, trackLength, trackPosition } from './track.js';
+import { halfWidth, isCrossroads, isEight, isStoneback, jumpMeters, makeDirtTexture, trackLength, trackPosition } from './track.js';
 
-const bumps = (crossoverMeters.length ? [] : [
+const bumps = (jumpMeters.length ? [] : [
   {
     meter: 20, radius: .12, crest: .27, bank: 1.65, runout: 1.58, name: 'thin'
   },
@@ -17,23 +17,25 @@ const bumps = (crossoverMeters.length ? [] : [
 });
 
 const logReach = halfWidth + .61;
-const crossings = crossoverMeters.map((crossoverMeter, index) => {
+const ramps = jumpMeters.map((crossoverMeter, index) => {
   const center = trackPosition(crossoverMeter, 0, new T.Vector3());
   const forward = trackPosition(crossoverMeter + .5, 0, new T.Vector3())
     .sub(trackPosition(crossoverMeter - .5, 0, new T.Vector3())).normalize();
   const right = new T.Vector3(-forward.z, 0, forward.x);
   const log = {
     center: center.clone().addScaledVector(forward, -5.23).setY(1.15),
-    forward, right, radius: .435, seed: 8.3 + index * 3, name: index === 0 ? 'crossover' : 'crossover-2'
+    forward, right, radius: .435, seed: 8.3 + index * 3,
+    name: isStoneback && index < jumpMeters.length - 1 ? 'triple-jump-' + (index + 1)
+      : index === 0 || isStoneback ? 'crossover' : 'crossover-2'
   };
   return { center, forward, right, log, meter: crossoverMeter };
 });
 
 // Each feature is confined to its own stretch and fades back to grade.
-const elevation = (isCrossroads ? [] : isEight
-  ? [[.245, 8.5, .47, false], [.35, 7, .30, true], [.742, 8.5, .44, false], [.84, 7, .28, true]]
+const elevation = (isCrossroads || isStoneback ? [] : isEight
+  ? [[.245, 8.5, .47, false], [.35, 7, .08, true, .12], [.742, 8.5, .44, false], [.84, 7, .28, true]]
   : [[.235, 8, .43, false], [.41, 7, .27, true], [.62, 8, .40, false], [.80, 7, .28, true]]
-).map(([fraction, length, height, rutted]) => {
+).map(([fraction, length, height, rutted, rutDepth = .90]) => {
   const meter = fraction * trackLength;
   const center = trackPosition(meter, 0, new T.Vector3());
   const segments = [];
@@ -45,7 +47,7 @@ const elevation = (isCrossroads ? [] : isEight
     segments.push({ x: start.x, z: start.z, along: distance - meter, dx, dz, inverseLength: 1 / Math.hypot(dx, dz) });
     start = end;
   }
-  return { meter, center, length, height, rutted, segments, step };
+  return { meter, center, length, height, rutted, rutDepth, segments, step };
 });
 
 function elevationHeight(x, z) {
@@ -70,7 +72,7 @@ function elevationHeight(x, z) {
     if (feature.rutted) {
       const first = 1 - T.MathUtils.smoothstep(Math.hypot((along + 2.25) / 1.18, (across - .78) / .76), .14, 1);
       const second = 1 - T.MathUtils.smoothstep(Math.hypot((along - 1.4) / 1.04, (across + .61) / .63), .14, 1);
-      height = Math.max(height, feature.height * feather * (1 - .90 * Math.max(first, second)));
+      height = Math.max(height, feature.height * feather * (1 - feature.rutDepth * Math.max(first, second)));
     } else {
       height = Math.max(height, feature.height * feather * (.5 + across * feature.bank / (2 * halfWidth)));
     }
@@ -141,7 +143,7 @@ function logHeight(bump, x, z) {
 
 function groundHeight(x, z, includeLogs) {
   let height = elevationHeight(x, z);
-  for (const crossing of crossings) {
+  for (const crossing of ramps) {
     height = Math.max(height, crossoverHeight(crossing, x, z));
     if (includeLogs) height = Math.max(height, logHeight(crossing.log, x, z));
   }
@@ -159,7 +161,7 @@ function groundHeight(x, z, includeLogs) {
 }
 
 export const roadMounds = {
-  meters: [...crossings.flatMap(({ meter }) => [-13, -9, -5.3, 4.7, 8, 11].map(offset => meter + offset)),
+  meters: [...ramps.flatMap(({ meter }) => [-13, -9, -5.3, 4.7, 8, 11].map(offset => meter + offset)),
     ...bumps.map(bump => bump.meter),
     ...elevation.filter(feature => feature.rutted).map(feature => feature.meter)],
   heightAt: (x, z) => groundHeight(x, z, false)
@@ -167,7 +169,7 @@ export const roadMounds = {
 export const roadHeightAt = (x, z) => groundHeight(x, z, true);
 
 export function roadBumpAt(x, z) {
-  for (const crossing of crossings) {
+  for (const crossing of ramps) {
     if (Math.max(crossoverHeight(crossing, x, z), logHeight(crossing.log, x, z)) > .035) return crossing.log.name;
   }
   for (const bump of bumps) {
@@ -321,23 +323,23 @@ function logMeshes(bump, bark, endgrain) {
 }
 
 export function makeRoadBumps(scene) {
-  const bark = new T.MeshStandardMaterial({ roughness: .97, color: 0xc3ac91, map: barkTexture(crossings.length > 0) });
+  const bark = new T.MeshStandardMaterial({ roughness: .97, color: 0xc3ac91, map: barkTexture(ramps.length > 0) });
   const endgrain = new T.MeshStandardMaterial({ roughness: .93, vertexColors: true });
   const clod = new T.MeshStandardMaterial({ roughness: 1, flatShading: true });
   const chip = new T.IcosahedronGeometry(1, 0);
   const pose = new T.Object3D();
   const color = new T.Color();
-  if (crossings.length) {
+  if (ramps.length) {
     const dirt = makeDirtTexture(false);
-    for (const crossing of crossings) makeCrossingEarth(scene, crossing, dirt);
+    for (const ramp of ramps) makeCrossingEarth(scene, ramp, dirt);
   }
-  for (const bump of [...bumps, ...crossings.map(crossing => crossing.log)]) {
+  for (const bump of [...bumps, ...ramps.map(ramp => ramp.log)]) {
     const group = new T.Group();
     group.position.copy(bump.center);
     group.rotation.y = Math.atan2(-bump.forward.x, -bump.forward.z);
     group.add(...logMeshes(bump, bark, endgrain));
 
-    const crossingLog = crossings.find(crossing => crossing.log === bump);
+    const crossingLog = ramps.find(ramp => ramp.log === bump);
     const debris = new T.InstancedMesh(chip, clod, crossingLog ? 143 : 31);
     const random = randomFrom(Math.floor(bump.seed * 100));
     for (let i = 0; i < debris.count; i++) {

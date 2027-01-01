@@ -1,3 +1,5 @@
+import { lapArc } from './checkpoints.js';
+
 const storageKey = 'stone-age-racer-race-log-v1';
 const maxEvents = 4000;
 
@@ -48,7 +50,8 @@ export function makeRaceLog(track = 'dirt') {
       nextSample = 1;
       stopped.clear();
       write('race-start', { grid: drivers.map(driver => ({
-        car: driver.number, lane: driver.lane, control: driver.autopilot ? 'AI' : 'player', ...driver.type
+        car: driver.number, lane: driver.lane, startGate: driver.startGate + 1,
+        control: driver.autopilot ? 'AI' : 'player', ...driver.type
       })) });
     },
     time: () => time,
@@ -68,7 +71,7 @@ export function makeRaceLog(track = 'dirt') {
           heading: +(((yaw * 180 / Math.PI % 360 + 540) % 360) - 180).toFixed(1),
           forwardSpeed: +((-vx * Math.sin(yaw) - vz * Math.cos(yaw)) * 3.6).toFixed(1),
           sideSpeed: +((vx * Math.cos(yaw) - vz * Math.sin(yaw)) * 3.6).toFixed(1),
-          lap: progress.laps, nextGate: progress.nextGate + 1,
+          lap: progress.laps, nextGate: progress.nextGate + 1, nextArc: lapArc(progress),
           line: +(driver.line ?? 0).toFixed(2), targetLine: +(driver.targetLine ?? 0).toFixed(2),
           dizzy: +driver.dizzy.toFixed(2), drift: +(driver.drift ?? 0).toFixed(2)
         });

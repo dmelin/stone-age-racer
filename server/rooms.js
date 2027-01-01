@@ -1,14 +1,14 @@
 import { randomBytes } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { normalizeRoomCode } from '../src/room-code.js';
-import { countdownSeconds, seatCount, validCar, validDinosaur, validFootprints } from '../src/race-protocol.js';
+import { countdownSeconds, defaultLaps, maxLaps, seatCount, validCar, validDinosaur, validFootprints, validLapCount } from '../src/race-protocol.js';
 import { vehicleTypes } from '../src/vehicle-types.js';
 
-const tracks = ['dirt', 'eight', 'crossroads'];
+const tracks = ['dirt', 'eight', 'crossroads', 'stoneback'];
 
 export function attachRooms(server, { shareUrl = null } = {}) {
   const rooms = new Map();
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: 8192 });
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
   let nextId = 1;
   const send = (ws, message) => {
     if (ws.readyState === ws.OPEN && ws.bufferedAmount < 64 * 1024) ws.send(JSON.stringify(message));
@@ -22,17 +22,18 @@ export function attachRooms(server, { shareUrl = null } = {}) {
   });
   const fail = (ws, message) => send(ws, { type: 'error', message });
 
-  function enter(ws, { type, room: rawCode, track, name, model, opponents = seatCount - 1 }) {
+  function enter(ws, { type, room: rawCode, track, name, model, opponents = seatCount - 1, laps = defaultLaps }) {
     if (!tracks.includes(track) || !Object.hasOwn(vehicleTypes, model)) return fail(ws, 'Choose a track and vehicle.');
     let room;
     if (type === 'host') {
       if (!Number.isInteger(opponents) || opponents < 1 || opponents >= seatCount) {
-        return fail(ws, 'Choose between one and five opponents.');
+        return fail(ws, 'Choose between 1 and ' + (seatCount - 1) + ' opponents.');
       }
+      if (!validLapCount(laps)) return fail(ws, 'Choose between 1 and ' + maxLaps + ' laps.');
       if (rooms.size >= 200) return fail(ws, 'The server is full.');
       let code;
       do { code = normalizeRoomCode(randomBytes(8).toString('hex')); } while (rooms.has(code));
-      room = { code, track, seats: opponents + 1, players: [], racing: false, round: 0 };
+      room = { code, track, seats: opponents + 1, laps, players: [], racing: false, round: 0 };
       rooms.set(code, room);
     } else {
       room = rooms.get(normalizeRoomCode(rawCode));
@@ -80,21 +81,22 @@ export function attachRooms(server, { shareUrl = null } = {}) {
     for (const player of room.players) Object.assign(player, { round: room.round, finished: false });
     broadcast(room, {
       type: 'start', round: room.round, at: Date.now() + countdownSeconds * 1000 + 240,
-      players: roster(room), seats: room.seats
+      players: roster(room), seats: room.seats, laps: room.laps
     });
     announce(room);
   }
 
   function relay(room, player, message) {
     if (!room.round || player.round !== room.round || message.round !== room.round || !validCar(message.car)) return;
-    const { pose, progress, finish } = message.car;
-    const update = { type: 'state', round: room.round, slot: player.slot, car: { pose, progress, finish } };
+    const { pose, progress, finish, impacts } = message.car;
+    const update = { type: 'state', dinoHit: message.dinoHit === true, round: room.round, slot: player.slot, car: { pose, progress, finish, impacts } };
     if (room.players[0] === player) {
       if (!validDinosaur(message.dinosaur) || !Array.isArray(message.bots) || message.bots.length !== room.seats) return;
       const occupied = new Set(room.players.filter(p => p.round === room.round).map(p => p.slot));
       update.bots = message.bots.map((car, slot) => {
         if (occupied.has(slot) || !validCar(car)) return null;
-        return { pose: car.pose, progress: car.progress, finish: car.finish };
+        const { pose, progress, finish, impacts } = car;
+        return { pose, progress, finish, impacts };
       });
       update.dinosaur = message.dinosaur;
     }

@@ -36,7 +36,7 @@ function archPerches(arches) {
   });
 }
 
-export function makeCheckpointBird(scene, arches, launchDust) {
+export function makeCheckpointBird(scene, arches, launchDust, onTakeoff) {
   const perches = archPerches(arches);
   const root = new T.Group();
   root.name = 'Checkpoint bird';
@@ -45,18 +45,21 @@ export function makeCheckpointBird(scene, arches, launchDust) {
   const feathers = makeCheckpointFeathers(scene);
   const departure = new T.Vector3();
   let gate = 0, elapsed = 0, duration = 0, time = 0, heading = 0, departureYaw = 0;
+  let flightSpread = 0;
 
-  function reset() {
-    gate = elapsed = duration = time = 0;
+  function reset(startGate = 0) {
+    gate = startGate;
+    elapsed = duration = time = 0;
     feathers.reset();
-    root.visible = perches.length > 0;
+    root.visible = Boolean(perches[gate]);
     if (!root.visible) return;
-    root.position.copy(perches[0].point);
-    root.rotation.y = perches[0].yaw;
+    root.position.copy(perches[gate].point);
+    root.rotation.y = perches[gate].yaw;
     pose(0);
   }
 
   function pose(spread, climb = 0, landing = 0) {
+    flightSpread = spread;
     const flap = Math.sin(elapsed * Math.PI * 2 * 6.5);
     body.rotation.x = spread * (.27 + climb * .35 - landing * .16);
     body.position.y = spread * .09;
@@ -79,11 +82,13 @@ export function makeCheckpointBird(scene, arches, launchDust) {
   reset();
   return {
     root,
+    get flightSpread() { return flightSpread; },
     reset,
     follow(nextGate) {
       if (gate === nextGate || !perches[nextGate]) return;
       if (elapsed >= duration) {
         launchDust?.(root.position, root.rotation.y);
+        onTakeoff?.(root.position);
         feathers.burst(root.position, root.rotation.y);
       }
       gate = nextGate;

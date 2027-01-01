@@ -1,20 +1,91 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { randomFrom } from './buggy.js';
-import { finishMeter, isCrossroads, isEight, trackLength, trackPosition } from './track.js';
+import { finishMeter, isCrossroads, isEight, isStoneback, stonebackGateMeters, trackForward, trackLength, trackPosition } from './track.js';
 
 const opening = 3.10;
 
 function makeGate(meter) {
   const center = trackPosition(meter, 0, new T.Vector3());
-  const forward = trackPosition(meter + .25, 0, new T.Vector3())
-    .sub(trackPosition(meter - .25, 0, new T.Vector3())).normalize();
+  const forward = trackForward(meter);
   return { meter, center, forward, right: new T.Vector3(-forward.z, 0, forward.x) };
 }
 
-const gates = [finishMeter, ...(isCrossroads ? [.24, .45, .61, .84] : isEight ? [.23, .435, .565, .81] : [.28, .49, .69, .88])
-  .map(fraction => fraction * trackLength)].map(makeGate);
+const checkpointMeters = isStoneback ? stonebackGateMeters
+  : (isCrossroads ? [.32, .45, .61, .84] : isEight ? [.23, .435, .565, .81] : [.28, .49, .69, .88])
+    .map(fraction => fraction * trackLength);
+const gates = [finishMeter, ...checkpointMeters].map(makeGate);
 export const gateCount = gates.length;
+const wrapGate = gate => T.MathUtils.euclideanModulo(gate, gateCount);
+const forwardMeters = (start, end) => T.MathUtils.euclideanModulo(end - start, trackLength);
+
+export function startGates(count) {
+  const starts = [0];
+  for (let group = 1; group < count; group++) {
+    const target = trackLength * group / count;
+    // Leave enough later arches for the remaining groups.
+    let best = starts.at(-1) + 1;
+    for (let gate = best + 1; gate <= gateCount - count + group; gate++) {
+      if (Math.abs(forwardMeters(finishMeter, gates[gate].meter) - target)
+        < Math.abs(forwardMeters(finishMeter, gates[best].meter) - target)) best = gate;
+    }
+    starts.push(best);
+  }
+  return starts;
+}
+
+export const gateMeter = gate => gates[gate].meter;
+export const lapArc = (progress, gate = progress.nextGate) => wrapGate(gate - progress.startGate) + 1;
+export const passedArcs = progress => progress.started ? (lapArc(progress) - 1 || gateCount) : 0;
+
+function makeRoute(start, length) {
+  const segments = Math.ceil(length / 2);
+  const points = Array.from({ length: segments + 1 }, (_, index) =>
+    trackPosition(start + length * index / segments, 0, new T.Vector3()));
+  return { length, points };
+}
+
+const sectorRoutes = gates.map(({ meter }, nextGate) => {
+  const start = gates[wrapGate(nextGate - 1)].meter;
+  return makeRoute(start, forwardMeters(start, meter));
+});
+
+function routeFraction({ points }, position) {
+  let closest = Infinity;
+  let fraction = 0;
+  for (let index = 0; index < points.length - 1; index++) {
+    const a = points[index], b = points[index + 1];
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const x = position.x - a.x, z = position.z - a.z;
+    const t = T.MathUtils.clamp((x * dx + z * dz) / (dx * dx + dz * dz), 0, 1);
+    const distance = (x - dx * t) ** 2 + (z - dz * t) ** 2;
+    if (distance < closest) {
+      closest = distance;
+      fraction = (index + t) / (points.length - 1);
+    }
+  }
+  return fraction;
+}
+
+export function raceProgress(progress, position) {
+  if (!progress.started) {
+    const { approach } = progress;
+    return (routeFraction(approach, position) - 1) * approach.length / trackLength;
+  }
+  const route = sectorRoutes[progress.nextGate];
+  const previous = gates[wrapGate(progress.nextGate - 1)].meter;
+  const meters = forwardMeters(gateMeter(progress.startGate), previous) + routeFraction(route, position) * route.length;
+  return progress.laps + Math.min(meters / trackLength, 1 - Number.EPSILON);
+}
+
+export function rankRacers(entries) {
+  return entries.map(entry => ({
+    entry,
+    time: entry.finishedAt ?? Infinity,
+    progress: entry.finishedAt == null ? raceProgress(entry.progress, entry.driver.root.position) : 0
+  })).sort((a, b) => a.time - b.time || b.progress - a.progress)
+    .map(({ entry }) => entry);
+}
 
 export function distanceToCheckpoint(distance) {
   let closest = trackLength;
@@ -22,8 +93,9 @@ export function distanceToCheckpoint(distance) {
   return closest;
 }
 
-export function makeLapTracker(position) {
-  return { previous: position.clone(), nextGate: 0, started: false, laps: 0 };
+export function makeLapTracker(position, startGate, startMeter) {
+  const approach = makeRoute(startMeter, forwardMeters(startMeter, gateMeter(startGate)));
+  return { previous: position.clone(), startGate, approach, nextGate: startGate, started: false, laps: 0 };
 }
 
 export function recordCrossing(progress, position) {
@@ -31,19 +103,22 @@ export function recordCrossing(progress, position) {
   const { center, forward, right } = gate;
   const from = (progress.previous.x - center.x) * forward.x + (progress.previous.z - center.z) * forward.z;
   const to = (position.x - center.x) * forward.x + (position.z - center.z) * forward.z;
+  let crossing = null;
   if (from <= 0 && to > 0) {
     const t = -from / (to - from);
     const x = T.MathUtils.lerp(progress.previous.x, position.x, t) - center.x;
     const z = T.MathUtils.lerp(progress.previous.z, position.z, t) - center.z;
     if (Math.abs(x * right.x + z * right.z) < opening) {
-      if (progress.nextGate === 0) {
+      if (progress.nextGate === progress.startGate) {
         if (progress.started) progress.laps++;
         progress.started = true;
       }
-      progress.nextGate = (progress.nextGate + 1) % gateCount;
+      progress.nextGate = wrapGate(progress.nextGate + 1);
+      crossing = t;
     }
   }
   progress.previous.copy(position);
+  return crossing;
 }
 
 function makeBoulder(spec, random) {
@@ -158,7 +233,7 @@ function groundNumber(number) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const ctx = canvas.getContext('2d');
-  ctx.font = '900 110px system-ui';
+  ctx.font = number < 10 ? '900 110px system-ui' : '900 86px system-ui';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 6;
@@ -199,4 +274,26 @@ export function makeArches(scene, onArch) {
     onArch?.({ arch, center, forward, right });
   });
   return footings;
+}
+
+export function makeStartLines(scene) {
+  const chalk = new T.MeshStandardMaterial({ color: 0xe9ce9d, transparent: true, opacity: .76, depthWrite: false });
+  const dashGeometry = new T.PlaneGeometry(.31, .29);
+  dashGeometry.rotateX(-Math.PI / 2);
+  const lines = gates.map(({ center, forward }) => {
+    const line = new T.Group();
+    line.position.copy(center);
+    line.position.y = .009;
+    line.rotation.y = Math.atan2(-forward.x, -forward.z);
+    for (let row = 0; row < 2; row++) {
+      for (let col = row; col < 14; col += 2) {
+        const dash = new T.Mesh(dashGeometry, chalk);
+        dash.position.set((col - 6.5) * .40, 0, (row - .5) * .33);
+        line.add(dash);
+      }
+    }
+    scene.add(line);
+    return line;
+  });
+  return starts => lines.forEach((line, gate) => { line.visible = starts.includes(gate); });
 }

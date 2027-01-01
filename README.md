@@ -1,6 +1,6 @@
 # Stone Age Racer
 
-A top-down racer with stone-and-timber buggies, solo races, and multiplayer rooms for up to six racers.
+A top-down racer with stone-and-timber buggies, solo races, and multiplayer rooms for up to 12 racers, including AI drivers.
 
 ## Run locally
 

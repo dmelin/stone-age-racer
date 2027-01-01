@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { randomFrom } from './buggy.js';
 import { makeRollingBoulders } from './rolling-boulders.js';
-import { isEight, isCrossroads, isOnTrack } from './track.js';
+import { stonebackWorldSize } from './stoneback-layout.js';
+import { halfWidth, isEight, isCrossroads, isOnTrack, isStoneback, trackForward, trackLength, trackPosition } from './track.js';
 
 const random = randomFrom(1729);
 
@@ -34,13 +35,49 @@ function sandTexture() {
   const tex = new T.CanvasTexture(canvas);
   tex.colorSpace = T.SRGBColorSpace;
   tex.wrapS = tex.wrapT = T.RepeatWrapping;
-  tex.repeat.set(18, 18);
+  const repeats = isStoneback ? 18 * stonebackWorldSize / 126 : 18;
+  tex.repeat.set(repeats, repeats);
   tex.anisotropy = 8;
   return tex;
 }
 
+function makeBoulderRows(scene) {
+  const random = randomFrom(391);
+  const pose = new T.Object3D();
+  const color = new T.Color();
+  const spacing = 3.2;
+  const stones = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1),
+    new T.MeshStandardMaterial({ roughness: 1, flatShading: true }), Math.ceil(trackLength / spacing));
+  const rocks = [];
+  for (let meter = spacing; meter < trackLength; meter += spacing) {
+    const incoming = trackForward(meter - 2);
+    const outgoing = trackForward(meter + 2);
+    const turn = incoming.x * outgoing.z - incoming.z * outgoing.x;
+    if (Math.abs(turn) < .16) continue;
+
+    const radius = .72 + random() * .52;
+    const height = radius * (.86 + random() * .45);
+    const lane = Math.sign(turn) * (halfWidth + radius + .46 + random() * .22);
+    trackPosition(meter, lane, pose.position);
+    const { x, z } = pose.position;
+    if (isOnTrack(x, z, radius + .14)) continue;
+    pose.position.y = height * .32;
+    pose.rotation.set(random() * .25, random() * Math.PI * 2, random() * .27);
+    pose.scale.set(radius, height * .76, radius * .9);
+    pose.updateMatrix();
+    stones.setMatrixAt(rocks.length, pose.matrix);
+    stones.setColorAt(rocks.length, color.set(0x9b947e).multiplyScalar(.73 + random() * .43));
+    rocks.push({ x, z, radius, height });
+  }
+  stones.count = rocks.length;
+  stones.castShadow = stones.receiveShadow = true;
+  scene.add(stones);
+  return rocks;
+}
+
 export function makeGround(scene, tireTracks) {
-  const sand = new T.Mesh(new T.PlaneGeometry(126, 126), new T.MeshStandardMaterial({ map: sandTexture(), roughness: 1 }));
+  const worldSize = isStoneback ? stonebackWorldSize : 126;
+  const sand = new T.Mesh(new T.PlaneGeometry(worldSize, worldSize), new T.MeshStandardMaterial({ map: sandTexture(), roughness: 1 }));
   sand.rotation.x = -Math.PI / 2;
   sand.receiveShadow = true;
   tireTracks?.apply(sand.material, true);
@@ -101,7 +138,7 @@ export function makeGround(scene, tireTracks) {
       pose.updateMatrix();
       const shade = .78 + random() * .35;
       if ((isEight && Math.hypot(pose.position.x, pose.position.z) < 14)
-        || ((isEight || isCrossroads) && isOnTrack(pose.position.x, pose.position.z))) continue;
+        || ((isEight || isCrossroads || isStoneback) && isOnTrack(pose.position.x, pose.position.z))) continue;
       stones.setMatrixAt(rocks.length, pose.matrix);
       stones.setColorAt(rocks.length, color.set(0x9b947e).multiplyScalar(shade));
       rocks.push({ x: pose.position.x, z: pose.position.z, radius: r * 1.16, height: r * 1.08 });
@@ -111,5 +148,7 @@ export function makeGround(scene, tireTracks) {
   stones.castShadow = stones.receiveShadow = true;
   grass.receiveShadow = true;
   scene.add(grass, stones);
-  return { rocks, boulders: makeRollingBoulders(stones, rocks, tireTracks?.recordBoulder) };
+  const boulders = makeRollingBoulders(stones, rocks, tireTracks?.recordBoulder);
+  if (isStoneback) rocks.push(...makeBoulderRows(scene));
+  return { rocks, boulders };
 }

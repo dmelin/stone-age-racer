@@ -1,4 +1,5 @@
 import * as T from 'three';
+import stoneQuestionUrl from './dino-stone-question.png';
 import { makeDinosaurRig } from './dinosaur-rig.js';
 import { dinosaurSkin } from './dinosaur-skin.js';
 
@@ -161,10 +162,21 @@ export function makeDinosaurModel(scene, footprint) {
   scene.add(root);
   const rig = makeDinosaurRig(root, { neckPoints: upright, tailPoints: restingTail, skull, decorate, footprint });
   const { head, jaw, eyes, tag, setCollar } = rig.animation;
+  const map = new T.TextureLoader().load(stoneQuestionUrl);
+  map.colorSpace = T.SRGBColorSpace;
+  const question = new T.Sprite(new T.SpriteMaterial({ map, depthWrite: false, toneMapped: false }));
+  question.visible = false;
+  head.parent.add(question);
+  head.rotation.order = 'YXZ';
+  let lastTime = -1;
+  let tailTurn = 0;
   return {
     root,
-    pose(time, stride, walk, feed, chewing, turn = 0) {
+    pose(time, stride, walk, feed, chewing, turn = 0, look = 0, angle = 0) {
       rig.pose(time, stride, walk, feed, turn);
+      tailTurn = time < lastTime || lastTime < 0 ? turn :
+        T.MathUtils.damp(tailTurn, turn, 3.8, time - lastTime);
+      lastTime = time;
       const neckPoints = upright.map((point, i) => {
         const t = i / (upright.length - 1);
         const reach = T.MathUtils.smoothstep(feed, 0, .82);
@@ -172,12 +184,17 @@ export function makeDinosaurModel(scene, footprint) {
         const joint = point.clone();
         joint.z = T.MathUtils.lerp(point.z, grazing[i].z, reach);
         joint.y = T.MathUtils.lerp(point.y, grazing[i].y, bend);
-        // Keep the base seated in the shoulder during the reach.
-        if (i < 2) return joint;
-        joint.x += t * (Math.sin(stride - t * 1.8) * .20 * walk
-          + Math.sin(time * 1.15 - t * 1.5) * .105 + turn * .37) * (1 - bend * .62);
+        if (i === 0) return joint;
+        joint.x += t * (Math.sin(stride - t * 1.8) * .23 * walk
+          + Math.sin(time * 1.15 - t * 1.5) * .105 - turn * .48 * t) * (1 - bend * .62);
         joint.y += t * (Math.sin(stride * 2 - t * 1.5) * .055 * walk
           + Math.sin(time * 1.8 - t) * .033 + Math.sin(time * 7.6) * chewing * .032);
+        if (look && i > 1) {
+          const reach = [0, 0, .39, .92, 1.28][i];
+          const side = Math.sin(angle * .76);
+          joint.lerp(v(-side * reach, [0, 0, 2.58, 2.65, 2.29][i],
+            -1.08 - Math.cos(angle * .76) * reach), look);
+        }
         return joint;
       });
       rig.neck.pose(neckPoints);
@@ -185,8 +202,16 @@ export function makeDinosaurModel(scene, footprint) {
       tag.rotation.z = Math.sin(stride - .74) * walk * .19;
       head.position.copy(neckPoints.at(-1));
       head.rotation.x = -feed * .30 - Math.sin(stride * 2 - .45) * walk * .060;
-      head.rotation.y = (Math.sin(time * .82) * .13 + turn * .10) * (1 - feed);
+      head.rotation.y = (Math.sin(time * .82) * .13 + turn * .25) * (1 - feed);
       head.rotation.z = -Math.cos(stride - .38) * walk * .062;
+      head.rotation.x = T.MathUtils.lerp(head.rotation.x, -1.04, look);
+      head.rotation.y = T.MathUtils.lerp(head.rotation.y, angle * .9, look);
+      head.rotation.z += .19 * look;
+      question.visible = look > .15;
+      question.position.copy(head.position);
+      question.position.y += .93 + .055 * Math.sin(time * 6);
+      const questionHeight = .96 * T.MathUtils.smoothstep(look, .15, .78);
+      question.scale.set(questionHeight * (185 / 256), questionHeight, 1);
       jaw.rotation.x = .020 - (.092 + Math.sin(time * 9.5) * .083) * chewing;
       const blink = Math.max(.11, Math.min(1, Math.abs((time + 1.13) % 4.7 - 2.10) * 10));
       for (const { eyeSurface, top } of eyes) {
@@ -196,8 +221,9 @@ export function makeDinosaurModel(scene, footprint) {
       const tailLine = restingTail.map(point => point.clone());
       for (let i = 1; i < tailLine.length; i++) {
         const t = i / (tailLine.length - 1);
+        const bend = T.MathUtils.lerp(turn, tailTurn, t);
         tailLine[i].x += t * (Math.sin(time * 1.7 - t * 2.1) * .24
-          + Math.sin(stride - t * 2.6) * .25 * walk - turn * .50);
+          + Math.sin(stride - t * 2.6) * .34 * walk - bend * .77 * t);
         tailLine[i].y += t * (Math.sin(time * 1.15 - t * 1.2) * .08
           + Math.sin(stride - t * 1.6) * .075 * walk);
       }

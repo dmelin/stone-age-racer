@@ -1,13 +1,14 @@
 import * as T from 'three';
+import { stonebackGates, stonebackJunctions, stonebackJumps, stonebackPoints } from './stoneback-layout.js';
+import { trackId } from './track-selection.js';
+export { trackId, trackName } from './track-selection.js';
 
 export const halfWidth = 3.05;
 const fenceOffset = halfWidth + 5;
 const loopScale = 1.8;
-const requestedTrack = new URLSearchParams(globalThis.location?.search ?? '').get('track');
-export const trackId = ['eight', 'crossroads'].includes(requestedTrack) ? requestedTrack : 'dirt';
 export const isEight = trackId === 'eight';
 export const isCrossroads = trackId === 'crossroads';
-export const trackName = { dirt: 'Dirt Loop', eight: 'The Eight', crossroads: 'Crossroads' }[trackId];
+export const isStoneback = trackId === 'stoneback';
 const dirtPoints = [
   [0, 0], [-1, 8], [-7, 13], [-16, 11], [-19, 4], [-13, -1],
   [-16, -8], [-12, -15], [-3, -16], [3, -11], [1, -6]
@@ -21,18 +22,27 @@ const crossroadsPoints = [
 const points = isEight ? Array.from({ length: 64 }, (_, i) => {
   const angle = 2 * Math.PI * i / 64;
   return new T.Vector3(34 * Math.sin(angle), 0, 21 * Math.sin(2 * angle));
-}) : isCrossroads ? crossroadsPoints : dirtPoints;
+}) : isCrossroads ? crossroadsPoints : isStoneback
+  ? stonebackPoints.map(([x, z]) => new T.Vector3(x, 0, z)) : dirtPoints;
 const loop = new T.CatmullRomCurve3(points, true, 'centripetal');
 
-const sections = isCrossroads ? 760 : isEight ? 480 : 320;
+const sections = isStoneback ? 2000 : isCrossroads ? 760 : isEight ? 480 : 320;
 if (trackId !== 'dirt') loop.arcLengthDivisions = sections * 4;
 export const trackLength = loop.getLength();
-export const finishMeter = isEight ? 6.4 : 0;
-export const gridMeter = isEight ? -1.40 : -5.2;
+// Flat sections within each track's first bend.
+export const finishMeter = { dirt: 14.5, eight: 35, crossroads: 82, stoneback: 20 }[trackId];
+export const gridMeter = finishMeter - (isEight ? 7.8 : 5.2);
 export const crossoverMeter = isEight ? trackLength / 2 : null;
-export const crossoverMeters = isCrossroads
+function meterAtPoint(index) {
+  const lengths = loop.getLengths();
+  const sample = index * loop.arcLengthDivisions / points.length;
+  return T.MathUtils.lerp(lengths[Math.floor(sample)], lengths[Math.ceil(sample)], sample % 1);
+}
+export const crossoverMeters = isStoneback ? stonebackJunctions.map(meterAtPoint) : isCrossroads
   ? [10, 17].map(index => loop.getLengths()[Math.round(index * loop.arcLengthDivisions / points.length)])
   : crossoverMeter === null ? [] : [crossoverMeter];
+export const jumpMeters = isStoneback ? stonebackJumps.map(meterAtPoint) : crossoverMeters;
+export const stonebackGateMeters = isStoneback ? stonebackGates.map(meterAtPoint) : [];
 const dirtRepeats = Math.round(trackLength / 4.5);
 const samples = Array.from({ length: sections + 1 }, (_, i) => {
   const t = i / sections;
@@ -41,8 +51,6 @@ const samples = Array.from({ length: sections + 1 }, (_, i) => {
   const outward = new T.Vector3(tangent.z, 0, -tangent.x).normalize();
   return { point, outward, fence: point.clone().addScaledVector(outward, fenceOffset) };
 });
-export const startingYaw = Math.atan2(-loop.getTangentAt(0).x, -loop.getTangentAt(0).z);
-
 export function trackPosition(distance, lane, target) {
   const index = T.MathUtils.euclideanModulo(distance, trackLength) / trackLength * sections;
   const section = Math.floor(index);
@@ -52,14 +60,20 @@ export function trackPosition(distance, lane, target) {
     .lerp(b.point, blend).addScaledVector(b.outward, lane * blend);
 }
 
-export function isOnTrack(x, z) {
+export function trackForward(meter) {
+  return trackPosition(meter + .25, 0, new T.Vector3())
+    .sub(trackPosition(meter - .25, 0, new T.Vector3())).normalize();
+}
+
+export function isOnTrack(x, z, clearance = 0) {
+  const radius = halfWidth + clearance;
   for (let i = 0; i < sections; i++) {
     const a = samples[i].point, b = samples[i + 1].point;
     const dx = b.x - a.x, dz = b.z - a.z;
     const offsetX = x - a.x, offsetZ = z - a.z;
-    if (Math.abs(offsetX) > halfWidth + 1 || Math.abs(offsetZ) > halfWidth + 1) continue;
+    if (Math.abs(offsetX) > radius + 1 || Math.abs(offsetZ) > radius + 1) continue;
     const t = T.MathUtils.clamp((offsetX * dx + offsetZ * dz) / (dx * dx + dz * dz), 0, 1);
-    if ((offsetX - t * dx) ** 2 + (offsetZ - t * dz) ** 2 <= halfWidth ** 2) return true;
+    if ((offsetX - t * dx) ** 2 + (offsetZ - t * dz) ** 2 <= radius ** 2) return true;
   }
   return false;
 }
@@ -214,21 +228,6 @@ export function makeTrack(scene, tireTracks, mounds) {
   });
   stakes.castShadow = stakes.receiveShadow = rails.castShadow = rails.receiveShadow = true;
   scene.add(stakes, rails);
-
-  const line = new T.Group();
-  line.rotation.y = startingYaw;
-  line.position.y = .009;
-  const chalk = new T.MeshStandardMaterial({ color: 0xe9ce9d, transparent: true, opacity: .76, depthWrite: false });
-  for (let row = 0; row < 2; row++) {
-    for (let col = row; col < 14; col += 2) {
-      const dash = new T.Mesh(new T.PlaneGeometry(.31, .29), chalk);
-      dash.rotation.x = -Math.PI / 2;
-      dash.position.set((col - 6.5) * .40, 0, (row - .5) * .33);
-      dash.renderOrder = 0;
-      line.add(dash);
-    }
-  }
-  scene.add(line);
 }
 
 export function containBuggy(position, velocity, clearance) {

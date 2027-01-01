@@ -1,6 +1,6 @@
-import { gridMeter, isEight } from './track.js';
+import { gateMeter, startGates } from './checkpoints.js';
+import { finishMeter, gridMeter, isEight } from './track.js';
 
-export const lapsPerRace = 5;
 export const racesPerSeries = 3;
 export const restartDelay = 1.65;
 
@@ -12,10 +12,22 @@ const grids = [
 
 export function stageRivals(rivals, raceNumber, player = null, online = false) {
   const lanes = player ? grids[1] : grids[raceNumber - 1];
-  rivals.forEach((driver, i) => {
-    driver.lane = lanes[i % lanes.length];
-    driver.start = (player || isEight ? gridMeter : -2) - Math.floor(i / lanes.length) * 3.2;
-    driver.routeSeed = (raceNumber - 1) * 1.83 + i * .30;
-    driver.autopilot = online ? !driver.human : driver !== player;
+  const starts = startGates(Math.ceil(rivals.length / lanes.length));
+  const groupSize = Math.floor(rivals.length / starts.length);
+  const extra = rivals.length % starts.length;
+  const setback = player || isEight ? finishMeter - gridMeter : 2;
+  let slot = 0;
+  starts.forEach((gate, index) => {
+    const count = groupSize + Number(index < extra);
+    for (let lane = 0; lane < count; lane++, slot++) {
+      const driver = rivals[slot];
+      driver.lane = count === 1 ? 0 : lanes[lane];
+      driver.startGate = gate;
+      driver.finishMeter = gateMeter(gate);
+      driver.start = driver.finishMeter - setback;
+      driver.routeSeed = (raceNumber - 1) * 1.83 + slot * .30;
+      driver.autopilot = online ? !driver.human : driver !== player;
+    }
   });
+  return starts;
 }

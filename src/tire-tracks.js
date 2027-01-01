@@ -1,10 +1,11 @@
 import * as T from 'three';
 import { roadHeightAt } from './road-bumps.js';
-import { isCrossroads } from './track.js';
+import { stonebackWorldSize } from './stoneback-layout.js';
+import { isCrossroads, isStoneback } from './track.js';
 
-const mapSize = isCrossroads ? 126 : 96;
-const mapCenter = new T.Vector2(isCrossroads ? 0 : -13, -2);
-const resolution = 2048;
+const mapSize = isStoneback ? stonebackWorldSize : isCrossroads ? 126 : 96;
+const mapCenter = new T.Vector2(isCrossroads || isStoneback ? 0 : -13, -2);
+const resolution = isStoneback ? 4096 : 2048;
 const maxVertices = 1024 * 6;
 
 export function makeTireTracks(renderer) {

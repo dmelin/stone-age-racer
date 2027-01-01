@@ -306,6 +306,7 @@ function queueTouchdown(driver, firstHeight, downwardSpeed) {
   const load = Math.min(7.6, downwardSpeed * .88 / driver.scale);
   const { x, z } = driver.velocity;
   const impact = { x, z, downwardSpeed };
+  driver.onLanding?.(impact);
   for (const wheel of driver.wheels) {
     const delay = Math.min(.13, (firstHeight - wheel.touchHeight) / downwardSpeed);
     wheel.touchdownIn = delay;
@@ -1021,7 +1022,7 @@ export function updateRockRecovery(driver, dt) {
 }
 
 // Two overlapping circles approximate the longer nose-to-tail footprint.
-export function bumpCars(a, b, moveA = true, moveB = true) {
+export function bumpCars(a, b, moveA = true, moveB = true, onImpact) {
   const pa = a.root.position, pb = b.root.position;
   const diameter = a.bumperRadius + b.bumperRadius;
   if (pa.distanceToSquared(pb) > (diameter + a.bumperOffset + b.bumperOffset) ** 2 || Math.abs(pa.y - pb.y) > .55) return;
@@ -1066,6 +1067,10 @@ export function bumpCars(a, b, moveA = true, moveB = true) {
   const effectiveMass = responseA * (1 + inverseYawInertia * leverA ** 2)
     + responseB * (1 + inverseYawInertia * leverB ** 2);
   const impulse = Math.min(12, -closing * 1.05 / effectiveMass);
+  if (closing < -.55) {
+    contact.y = (pa.y + pb.y) * .5;
+    onImpact?.(contact, -closing);
+  }
   if (moveA) applyImpact(a, normal, impulse * responseA, leverA);
   if (moveB) applyImpact(b, normal, -impulse * responseB, leverB);
 }
@@ -1099,6 +1104,10 @@ export function hitLargeRocks(driver, rocks) {
   const impact = Math.max(inward, inward - driver.yawRate * lever);
   separate(driver, normal, penetration);
   if (impact <= .08) return true;
+  if (impact > .35) {
+    hitRock.onImpact?.(driver);
+    driver.onObstacleImpact?.(hitRock, impact);
+  }
   const loss = strikeBoulder(hitRock, normal, driver.inverseMass, inward);
   const retainedImpact = inward > .08 ? impact * Math.min(1, loss / inward) : impact;
   driver.velocity.addScaledVector(normal, loss).multiplyScalar(.69);
@@ -1113,7 +1122,7 @@ export function hitLargeRocks(driver, rocks) {
     driver.lastStunRock = hitRock;
   }
   if (stun || (inward > .35 && (driver.lastLoggedRock !== hitRock || driver.rockLogDelay === 0))) {
-    driver.report?.('rock-hit', {
+    driver.report?.(hitRock.sponsor ? 'sponsor-hit' : 'rock-hit', {
       x: +hitRock.x.toFixed(2), z: +hitRock.z.toFixed(2), speed: +(inward * 3.6).toFixed(1),
       ...(hitRock.motion && { rollSpeed: +(hitRock.motion.velocity.length() * 3.6).toFixed(1) }),
       stun: stun ? +driver.dizzy.toFixed(2) : 0,

@@ -237,6 +237,7 @@ export function makeDinosaurRig(parent, { neckPoints, tailPoints, skull, decorat
   bindSkinnedSurface(parent, torso, geometry, skinMaterial, bones, 'Infield grazer');
 
   const previous = new T.Vector3(), velocity = new T.Vector3(), target = new T.Vector3();
+  const travel = new T.Vector3();
   const settleTarget = new T.Vector3();
   const direction = new T.Vector3(), pole = new T.Vector3(), upper = new T.Vector3(), lowerLeg = new T.Vector3();
   const down = v(0, -1, 0), up = v(0, 1, 0);
@@ -252,15 +253,19 @@ export function makeDinosaurRig(parent, { neckPoints, tailPoints, skull, decorat
     lastTime = time;
     torso.position.y = -.034 - .050 * walk - .038 * feed
       + Math.sin(stride * 2 - .32) * walk * .022 + Math.sin(time * 1.8) * .010;
-    torso.rotation.z = Math.cos(stride) * walk * .032 - turn * .041;
+    const bodyWave = Math.sin(stride - .45) * walk;
+    torso.position.x = bodyWave * .055;
+    torso.rotation.z = Math.cos(stride) * walk * .051 + turn * .074;
+    chest.position.x = -.13 * turn - bodyWave * .034;
+    pelvis.position.x = -.10 * turn - bodyWave * .026;
     chest.rotation.set(
       Math.sin(stride * 2 - .45) * walk * .064 - feed * .11,
-      Math.sin(stride - .32) * walk * .087 + turn * .18,
+      Math.sin(stride - .32) * walk * .14 + turn * .32,
       Math.cos(stride - .38) * walk * .055
     );
     pelvis.rotation.set(
       Math.sin(stride * 2 - 1.15) * walk * .051 + feed * .033,
-      -Math.sin(stride - .69) * walk * .079 - turn * .12,
+      -Math.sin(stride - 1.12) * walk * .13 - turn * .25,
       -Math.cos(stride - .84) * walk * .05
     );
     parent.updateMatrixWorld(true);
@@ -316,8 +321,10 @@ export function makeDinosaurRig(parent, { neckPoints, tailPoints, skull, decorat
         const remaining = (1 - progress) * .30;
         const yawLead = (remaining + .13) * turn * 1.65;
         leg.nextYaw = parent.rotation.y + yawLead;
+        const lead = remaining + .23;
+        travel.copy(velocity).applyAxisAngle(up, lead * turn * 1.65 * .5);
         leg.next.set(x, .18, z).applyAxisAngle(up, leg.nextYaw).add(parent.position)
-          .addScaledVector(velocity, remaining + .23);
+          .addScaledVector(travel, lead);
         groundFoot(leg.next);
         target.copy(leg.planted).lerp(leg.next, swing);
         target.y = Math.max(target.y, .18 + roadHeightAt(target.x, target.z));

@@ -1,4 +1,8 @@
-export const seatCount = 6;
+export const seatCount = 12;
+export const defaultLaps = 5;
+export const maxLaps = 9;
+export const validLapCount = laps => Number.isInteger(laps) && laps >= 1 && laps <= maxLaps;
+export const formatLapCount = laps => laps + (laps === 1 ? ' lap' : ' laps');
 export const countdownSeconds = 3;
 export const sendInterval = 50;
 export const footprintBatchSize = 16;
@@ -10,10 +14,21 @@ const isTuple = (value, length) =>
 export function validCar(state) {
   return isTuple(state?.pose, 18)
     && isTuple(state?.progress, 3)
-    && (state.finish === null || (isNumber(state.finish) && state.finish >= 0));
+    && (state.finish === null || (isNumber(state.finish) && state.finish >= 0))
+    && (state.impacts === undefined || validImpacts(state.impacts));
 }
 
-export const validDinosaur = state => isTuple(state, 10);
+function validImpacts(impacts) {
+  return Array.isArray(impacts) && impacts.length <= 4 && impacts.every(impact => {
+    if (!isTuple(impact, 6)) return false;
+    const [kind, other, , , , strength] = impact;
+    return (kind === 0 || kind === 1 ? other === -1
+      : kind === 2 && Number.isInteger(other) && other >= 0 && other < seatCount)
+      && strength >= 0 && strength <= 1;
+  });
+}
+
+export const validDinosaur = state => isTuple(state, 12);
 
 export function validFootprints(prints) {
   return Array.isArray(prints) && prints.length > 0 && prints.length <= footprintBatchSize

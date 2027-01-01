@@ -34,7 +34,7 @@ export function connectRoom(request, handlers) {
   };
 }
 
-export function carState({ driver, progress, finishedAt }) {
+export function carState({ driver, progress, finishedAt }, impacts) {
   const { root, body, velocity, wheels } = driver;
   const pose = [
     root.position.x, root.position.y, root.position.z, root.rotation.y,
@@ -46,7 +46,8 @@ export function carState({ driver, progress, finishedAt }) {
   return {
     pose,
     progress: [progress.nextGate, progress.laps, Number(progress.started)],
-    finish: finishedAt ?? null
+    finish: finishedAt ?? null,
+    ...(impacts?.length && { impacts })
   };
 }
 
@@ -79,6 +80,7 @@ export function advanceRemoteCar(driver, dt) {
   driver.yawRate = yawRate;
   driver.dizzy = dizzy;
   driver.airborne = Boolean(airborne);
+  if (touchdown) driver.onLanding?.(touchdown);
   if (driver.remoteAge < .3) driver.velocity.set(vx, vy, vz);
   else driver.velocity.set(0, 0, 0);
   body.position.y += (heave - body.position.y) * blend;
