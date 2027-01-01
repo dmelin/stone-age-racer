@@ -322,6 +322,7 @@ main:not(.in-setup) .masthead { display: none; }
 }
 .race-order span:last-child { max-width: min(28vw, 22ch); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .race-order .watched { font-weight: 900; }
+.race-order .local-player { color: var(--amber); }
 .drift-indicator {
   position: absolute;
   top: 0;

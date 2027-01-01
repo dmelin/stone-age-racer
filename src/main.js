@@ -326,7 +326,7 @@ function start(renderer) {
       entry.finished = false;
       entry.finishedAt = null;
     }
-    hud.show(entries, lapsPerRace);
+    hud.show(entries, lapsPerRace, buggy);
     speedFactor = 1;
     tireTracks.reset();
     boulders.reset();

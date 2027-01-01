@@ -22,12 +22,14 @@ export function makeRaceHud() {
   let lapsPerRace;
 
   return {
-    show(entries, lapCount) {
+    show(entries, lapCount, player) {
       lapsPerRace = lapCount;
       overlay.hidden = false;
       size.textContent = entries.length;
       nextUpdate = 0;
+      let playerMarker;
       rows = new Map(entries.map(entry => {
+        const isPlayer = entry.driver === player;
         const row = document.createElement('li');
         const label = document.createElement('span');
         label.textContent = entry.racer;
@@ -35,13 +37,16 @@ export function makeRaceHud() {
         const position = document.createElement('span');
         row.append(time, position, label);
         row.style.setProperty('--race-color', entry.color);
+        row.classList.toggle('local-player', isPlayer);
         const marker = document.createElementNS(markers.namespaceURI, 'circle');
-        marker.setAttribute('r', 1.7);
+        marker.setAttribute('r', isPlayer ? 2.8 : 1.7);
         marker.setAttribute('fill', entry.color);
-        return [entry, { row, marker, time, position }];
+        if (isPlayer) playerMarker = marker;
+        return [entry, { row, marker, time, position, isPlayer }];
       }));
       order.replaceChildren();
       markers.replaceChildren(...Array.from(rows.values(), ({ marker }) => marker));
+      if (playerMarker) markers.append(playerMarker);
     },
     hide() {
       overlay.hidden = true;
@@ -56,7 +61,7 @@ export function makeRaceHud() {
       if (now < nextUpdate) return;
       nextUpdate = now + 100;
       rankRacers([...rows.keys()]).forEach((entry, index) => {
-        const { row, time, position } = rows.get(entry);
+        const { row, time, position, isPlayer } = rows.get(entry);
         const { driver, racer, progress, finished } = entry;
         const place = index + 1;
         const rank = place + ordinal(place);
@@ -67,7 +72,8 @@ export function makeRaceHud() {
         }
         const active = driver === watched;
         row.classList.toggle('watched', active);
-        row.setAttribute('aria-label', rank + (finished ? ', ' + time.textContent : '') + ', ' + racer + (active ? ', followed racer' : ''));
+        const role = isPlayer ? ', you' : active ? ', followed racer' : '';
+        row.setAttribute('aria-label', rank + (finished ? ', ' + time.textContent : '') + ', ' + racer + role);
         if (order.children[index] !== row) order.insertBefore(row, order.children[index] ?? null);
         if (active) {
           number.textContent = place;
