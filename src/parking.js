@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { coastAirborne, coastDizzy, hitLargeRocks, rideOverRocks, updateRockRecovery } from './driving.js';
+import { canPuntCar, coastAirborne, coastDizzy, hitLargeRocks, maxRollingCurvature, puntSpeedAgainst, rideOverRocks, rollingTurn, updateRockRecovery } from './driving.js';
 import { angleDelta } from './race-presentation.js';
 import { containBuggy, isOnTrack, trackPosition } from './track.js';
 
@@ -7,6 +7,8 @@ const sideSteps = [4.75, 5.85, 6.7];
 const forwardSteps = [4, 5.5, 7, 9, 10.5, 12, 14, 17.5, 22, 27, 33];
 const parkingGap = .15;
 const parkingRide = { allowLaunch: false };
+const parkingSpeed = 4.7;
+const puntCost = parkingSpeed * .75;
 const check = new T.Vector3(), noVelocity = new T.Vector3();
 const point = new T.Vector3(), direction = new T.Vector3();
 
@@ -23,10 +25,19 @@ function carForward(driver) {
   return new T.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
 }
 
+function coastToStop(driver, rocks, dt) {
+  updateRockRecovery(driver, dt);
+  driver.velocity.multiplyScalar(Math.exp(-4.9 * dt));
+  if (driver.velocity.lengthSq() < .025) driver.velocity.set(0, 0, 0);
+  driver.root.position.addScaledVector(driver.velocity, dt);
+  hitLargeRocks(driver, rocks);
+  rideOverRocks(driver, rocks, dt, 0, 0, parkingRide);
+}
+
 export function makeParking(rocks, drivers) {
   const states = new Map();
 
-  function findSpace(driver) {
+  function findSpace(driver, allowPunts) {
     const position = driver.root.position;
     const origin = position.clone().setY(0);
     const front = carForward(driver);
@@ -38,7 +49,7 @@ export function makeParking(rocks, drivers) {
       if (other === driver) continue;
       const clearance = driver.bumperRadius + other.bumperRadius + parkingGap;
       occupied.push(...bumperCenters(other.root.position, carForward(other), other.bumperOffset)
-        .map(center => ({ ...center, clearance })));
+        .map(center => ({ ...center, clearance, driver: other })));
       const state = states.get(other);
       if (state?.route && !state.parked) {
         const { spot, exit } = state.route;
@@ -57,19 +68,27 @@ export function makeParking(rocks, drivers) {
           const exit = new T.Vector3(tangent.z * side, 0, -tangent.x * side).multiplyScalar(.69).add(tangent).normalize();
           const span = origin.distanceTo(spot);
           if (span < 3.05 || spot.clone().sub(origin).dot(front) < 1.5) continue;
-          if (bumperCenters(spot, exit, driver.bumperOffset).some(center => reserved.some(other =>
-            (other.x - center.x) ** 2 + (other.z - center.z) ** 2 < other.clearance ** 2))) continue;
+          const spotBumpers = bumperCenters(spot, exit, driver.bumperOffset);
+          if ([occupied, reserved].some(cars => spotBumpers.some(center => cars.some(other =>
+            (other.x - center.x) ** 2 + (other.z - center.z) ** 2 < other.clearance ** 2)))) continue;
           const curve = new T.CubicBezierCurve3(origin, origin.clone().addScaledVector(front, Math.min(3.2, span * .29)),
             spot.clone().addScaledVector(exit, -Math.min(3, span * .36)), spot);
           const length = curve.getLength();
           const cost = length + (side * driver.line < -.3 ? .65 : 0);
           if (best && cost >= best.cost) continue;
-          const divisions = Math.ceil(length / .38);
+          const divisions = Math.ceil(length / .25);
+          // Leave steering room between samples, where the curve can bend more sharply.
+          const maxTurn = maxRollingCurvature * .8 * length / divisions;
+          let previousHeading = Math.atan2(-front.x, -front.z);
+          const punted = new Set();
           const clear = curve.getSpacedPoints(divisions).every((sample, i) => {
+            const heading = curve.getTangentAt(i / divisions, direction);
+            const yaw = Math.atan2(-heading.x, -heading.z);
+            if (Math.abs(angleDelta(yaw, previousHeading)) > maxTurn) return false;
+            previousHeading = yaw;
             check.copy(sample);
             containBuggy(check, noVelocity.set(0, 0, 0), radius);
             if (check.distanceToSquared(sample) > .005) return false;
-            const heading = curve.getTangentAt(i / divisions, direction);
             return bumperCenters(sample, heading, driver.bumperOffset).every((center, bumper) => {
               if (solid.some(rock => (rock.x - center.x) ** 2 + (rock.z - center.z) ** 2 < (rock.radius + radius) ** 2)) return false;
               return occupied.every(other => {
@@ -77,14 +96,19 @@ export function makeParking(rocks, drivers) {
                 if (distance >= other.clearance ** 2) return true;
                 // Let a car pull away if it starts inside the clearance margin.
                 const start = startingBumpers[bumper];
-                return i < 4 && distance >= (other.x - start.x) ** 2 + (other.z - start.z) ** 2;
+                if (i * length / divisions <= 1.14 && distance >= (other.x - start.x) ** 2 + (other.z - start.z) ** 2) return true;
+                if (!allowPunts || !canPuntCar(driver, other.driver, heading.x, heading.z)) return false;
+                punted.add(other.driver);
+                return true;
               });
             });
           });
-          if (clear) best = { curve, length, cost, spot, exit };
+          let routeCost = cost;
+          for (const other of punted) routeCost += puntCost * Math.min(1, 3.2 / puntSpeedAgainst(driver, other));
+          if (clear && (!best || routeCost < best.cost)) best = { curve, length, cost: routeCost, spot, exit, punts: punted.size };
         }
       }
-      if (best) break;
+      if (best?.punts === 0) break;
     }
     return best;
   }
@@ -98,7 +122,7 @@ export function makeParking(rocks, drivers) {
       states.clear();
     },
 
-    step(driver, dt) {
+    step(driver, dt, { allowPunts = driver.autopilot } = {}) {
       let state = states.get(driver);
       if (!state) {
         if (!driver.autopilot) driver.distance = driver.finishMeter;
@@ -113,11 +137,6 @@ export function makeParking(rocks, drivers) {
         state.retry = 0;
         return;
       }
-      if (state.parked) {
-        driver.velocity.set(0, 0, 0);
-        rideOverRocks(driver, rocks, dt, 0, 0, parkingRide);
-        return;
-      }
       if (driver.dizzy > 0) {
         updateRockRecovery(driver, dt);
         coastDizzy(driver, rocks, dt);
@@ -126,8 +145,13 @@ export function makeParking(rocks, drivers) {
         state.retry = 0;
         return;
       }
+      if (state.parked) {
+        if (driver.velocity.lengthSq() > 0) coastToStop(driver, rocks, dt);
+        else rideOverRocks(driver, rocks, dt, 0, 0, parkingRide);
+        return;
+      }
       if (!state.route && (state.retry -= dt) <= 0) {
-        state.route = findSpace(driver);
+        state.route = findSpace(driver, allowPunts);
         state.meters = state.waiting = 0;
         state.retry = .25;
         if (state.route) {
@@ -136,12 +160,7 @@ export function makeParking(rocks, drivers) {
         }
       }
       if (!state.route) {
-        updateRockRecovery(driver, dt);
-        driver.velocity.multiplyScalar(Math.exp(-4.9 * dt));
-        if (driver.velocity.lengthSq() < .025) driver.velocity.set(0, 0, 0);
-        driver.root.position.addScaledVector(driver.velocity, dt);
-        hitLargeRocks(driver, rocks);
-        rideOverRocks(driver, rocks, dt, 0, 0, parkingRide);
+        coastToStop(driver, rocks, dt);
         return;
       }
 
@@ -158,6 +177,7 @@ export function makeParking(rocks, drivers) {
       const remaining = length - state.meters;
       curve.getTangentAt(state.meters / length, direction);
       let room = remaining;
+      let trafficSpeed = parkingSpeed;
       for (const other of drivers) {
         if (other === driver) continue;
         const x = other.root.position.x - position.x, z = other.root.position.z - position.z;
@@ -165,24 +185,39 @@ export function makeParking(rocks, drivers) {
         const across = Math.abs(x * direction.z - z * direction.x);
         const width = driver.bumperRadius + other.bumperRadius;
         if (ahead > .2 && across < width) {
-          room = Math.min(room, Math.max(0, ahead - Math.sqrt(width ** 2 - across ** 2) - .55));
+          const bumperGap = ahead - Math.sqrt(width ** 2 - across ** 2);
+          if (allowPunts && canPuntCar(driver, other, direction.x, direction.z)) {
+            const forwardSpeed = Math.max(0, other.velocity.dot(direction));
+            const contactSpeed = forwardSpeed + Math.min(puntSpeedAgainst(driver, other), parkingSpeed);
+            const gap = Math.max(0, bumperGap - driver.bumperOffset - other.bumperOffset);
+            trafficSpeed = Math.min(trafficSpeed, Math.sqrt(contactSpeed ** 2 + 7.5 * gap));
+          } else {
+            room = Math.min(room, Math.max(0, bumperGap - .55));
+          }
         }
       }
-      const target = Math.min(4.7, Math.sqrt(7.5 * room));
+      const target = Math.min(trafficSpeed, Math.sqrt(7.5 * room));
       const speed = T.MathUtils.damp(driver.velocity.length(), target, target < driver.velocity.length() ? 4.9 : 2.8, dt);
       const move = Math.min(room, speed * dt);
       state.meters += move;
-      curve.getPointAt(Math.min(1, state.meters / length), point);
-      point.y = position.y;
-      driver.velocity.subVectors(point, position).multiplyScalar(1 / dt);
-      position.copy(point);
+      let travel = 0;
+      if (move > 0) {
+        curve.getPointAt(Math.min(1, state.meters / length), point);
+        point.y = position.y;
+        travel = Math.min(move, position.distanceTo(point));
+        driver.velocity.subVectors(point, position).multiplyScalar(1 / dt);
+        position.copy(point);
+      } else {
+        driver.velocity.set(0, 0, 0);
+      }
       curve.getTangentAt(Math.min(1, state.meters / length), direction);
       const heading = Math.atan2(-direction.x, -direction.z);
-      const turn = angleDelta(heading, driver.root.rotation.y);
-      driver.root.rotation.y += turn * (1 - Math.exp(-12 * dt));
+      const turn = rollingTurn(angleDelta(heading, driver.root.rotation.y), travel);
+      driver.root.rotation.y += turn;
+      const steer = travel > 0 ? Math.atan(2 * driver.bumperOffset * turn / travel) : 0;
       for (const wheel of driver.wheels) {
-        wheel.spin.rotation.x -= move / (wheel.radius * driver.scale);
-        if (wheel.front) wheel.steer.rotation.y = T.MathUtils.clamp(turn, -.45, .45);
+        wheel.spin.rotation.x -= travel / (wheel.radius * driver.scale);
+        if (wheel.front) wheel.steer.rotation.y = steer;
       }
       hitLargeRocks(driver, rocks);
       rideOverRocks(driver, rocks, dt, 0, 0, parkingRide);

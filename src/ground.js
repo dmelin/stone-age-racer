@@ -1,8 +1,12 @@
 import * as T from 'three';
+import { makeBoulderGeometry } from './boulder-mesh.js';
 import { randomFrom } from './buggy.js';
+import { gateCount, gateMeter } from './checkpoints.js';
+import { roadBumpAt, roadHeightAt } from './road-bumps.js';
 import { makeRollingBoulders } from './rolling-boulders.js';
 import { stonebackWorldSize } from './stoneback-layout.js';
-import { halfWidth, isEight, isCrossroads, isOnTrack, isStoneback, trackForward, trackLength, trackPosition } from './track.js';
+import { containBuggy, crossoverMeters, finishMeter, gridMeter, halfWidth, isEight, isCrossroads,
+  isOnTrack, isStoneback, trackForward, trackLength, trackPosition } from './track.js';
 
 const random = randomFrom(1729);
 
@@ -41,37 +45,115 @@ function sandTexture() {
   return tex;
 }
 
-function makeBoulderRows(scene) {
+const gateMeters = Array.from({ length: gateCount }, (_, index) => gateMeter(index));
+const gateCenters = gateMeters.map(meter => trackPosition(meter, 0, new T.Vector3()));
+const crossings = crossoverMeters.map(meter => trackPosition(meter, 0, new T.Vector3()));
+
+function overlapsRock({ x, z }, radius, rocks, gap) {
+  return rocks.some(rock => (rock.x - x) ** 2 + (rock.z - z) ** 2 < (rock.radius + radius + gap) ** 2);
+}
+
+function addRoadBoulders(stones, rocks, siteCount) {
+  const random = randomFrom(683);
+  const pose = new T.Object3D();
+  const color = new T.Color();
+  const spacing = trackLength / siteCount;
+  const setback = finishMeter - gridMeter;
+
+  for (let site = 0; site < siteCount; site++) {
+    const center = (site + .5) * spacing + finishMeter;
+    const side = site % 2 ? -1 : 1;
+    const lane = 1.55 + random() * .72;
+    for (const shift of [0, 3, -3, 6, -6, 9, -9, 12, -12, 15, -15]) {
+      const placements = [
+        { meter: center + shift, lane: side * lane, radius: .38, height: .23 },
+        { meter: center + shift + 2.8, lane: -side * lane, radius: .43, height: .43 }
+      ].map(rock => ({
+        ...rock, point: trackPosition(rock.meter, rock.lane, new T.Vector3())
+      }));
+      if (placements.some(({ meter, point, radius }) => {
+        const { x, z } = point;
+        return gateMeters.some(gate => T.MathUtils.euclideanModulo(meter - gate + setback + 2, trackLength) < setback + 4)
+          || crossings.some(crossing => crossing.distanceToSquared(point) < 10 ** 2)
+          || roadBumpAt(x, z) || roadHeightAt(x, z) > .10 || overlapsRock(point, radius, rocks, .3);
+      })) continue;
+
+      for (const { point, radius, height } of placements) {
+        const { x, z } = point;
+        pose.position.set(x, roadHeightAt(x, z) + height * .32, z);
+        pose.rotation.set(random() * .24, random() * Math.PI * 2, random() * .29);
+        pose.scale.set(radius, height * .74, radius * (.66 + random() * .27));
+        pose.updateMatrix();
+        stones.setMatrixAt(rocks.length, pose.matrix);
+        stones.setColorAt(rocks.length, color.set(0x9b947e).multiplyScalar(.84 + random() * .27));
+        rocks.push({ x, z, radius, height });
+      }
+      break;
+    }
+  }
+}
+
+function makeCurveBoulders(scene) {
   const random = randomFrom(391);
   const pose = new T.Object3D();
   const color = new T.Color();
-  const spacing = 3.2;
-  const stones = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1),
-    new T.MeshStandardMaterial({ roughness: 1, flatShading: true }), Math.ceil(trackLength / spacing));
+  const fenceProbe = new T.Vector3(), velocity = new T.Vector3();
   const rocks = [];
+  const spacing = 1.15;
+  const material = new T.MeshStandardMaterial({ roughness: 1, vertexColors: true });
+  const shapes = [
+    { size: [1.31, .54, .71], tilt: -.14 },
+    { size: [.76, 1.23, .69], tilt: .31 },
+    { size: [1.18, .82, .93], tilt: -.32 },
+    { size: [.89, .67, 1.19], tilt: .17 }
+  ].map(spec => {
+    const geometry = makeBoulderGeometry({ ...spec, position: [0, 0, 0], detail: 6, moss: true }, random);
+    geometry.computeBoundingBox();
+    const positions = geometry.attributes.position;
+    let radius = 0;
+    for (let i = 0; i < positions.count; i++) {
+      radius = Math.max(radius, Math.hypot(positions.getX(i), positions.getZ(i)));
+    }
+    const mesh = new T.InstancedMesh(geometry, material, Math.ceil(trackLength / spacing));
+    mesh.name = 'Mossy curve boulders';
+    mesh.count = 0;
+    const along = spec.size[2] > spec.size[0] ? Math.PI / 2 : 0;
+    return { mesh, radius, along, bottom: geometry.boundingBox.min.y, top: geometry.boundingBox.max.y };
+  });
+
   for (let meter = spacing; meter < trackLength; meter += spacing) {
     const incoming = trackForward(meter - 2);
     const outgoing = trackForward(meter + 2);
     const turn = incoming.x * outgoing.z - incoming.z * outgoing.x;
     if (Math.abs(turn) < .16) continue;
 
-    const radius = .72 + random() * .52;
-    const height = radius * (.86 + random() * .45);
-    const lane = Math.sign(turn) * (halfWidth + radius + .46 + random() * .22);
+    const shape = shapes[Math.floor(random() * shapes.length)];
+    const scale = 1.02 + random() * .43;
+    const radius = shape.radius * scale;
+    const lane = Math.sign(turn) * (halfWidth + radius + .32 + random() * .24);
     trackPosition(meter, lane, pose.position);
     const { x, z } = pose.position;
-    if (isOnTrack(x, z, radius + .14)) continue;
-    pose.position.y = height * .32;
-    pose.rotation.set(random() * .25, random() * Math.PI * 2, random() * .27);
-    pose.scale.set(radius, height * .76, radius * .9);
+    // Let adjacent silhouettes overlap so the row reads as one wall.
+    if (isOnTrack(x, z, radius + .14) || roadBumpAt(x, z)
+      || rocks.some(rock => Math.hypot(x - rock.x, z - rock.z) < .57 * (radius + rock.radius))
+      || gateCenters.some(gate => gate.distanceToSquared(pose.position) < (5.7 + radius) ** 2)) continue;
+    containBuggy(fenceProbe.copy(pose.position), velocity.set(0, 0, 0), radius + .12);
+    if (fenceProbe.distanceToSquared(pose.position) > .001) continue;
+    pose.position.y = -shape.bottom * scale * .68;
+    const forward = trackForward(meter);
+    pose.rotation.set(0, Math.atan2(-forward.z, forward.x) + shape.along + (random() - .5) * 1.5, 0);
+    pose.scale.setScalar(scale);
     pose.updateMatrix();
-    stones.setMatrixAt(rocks.length, pose.matrix);
-    stones.setColorAt(rocks.length, color.set(0x9b947e).multiplyScalar(.73 + random() * .43));
-    rocks.push({ x, z, radius, height });
+    const { mesh } = shape;
+    mesh.setMatrixAt(mesh.count, pose.matrix);
+    mesh.setColorAt(mesh.count, color.setScalar(.81 + random() * .31));
+    mesh.count++;
+    rocks.push({ x, z, radius, height: pose.position.y + shape.top * scale });
   }
-  stones.count = rocks.length;
-  stones.castShadow = stones.receiveShadow = true;
-  scene.add(stones);
+  for (const { mesh } of shapes) {
+    mesh.castShadow = mesh.receiveShadow = true;
+    scene.add(mesh);
+  }
   return rocks;
 }
 
@@ -82,6 +164,7 @@ export function makeGround(scene, tireTracks) {
   sand.receiveShadow = true;
   tireTracks?.apply(sand.material, true);
   scene.add(sand);
+  const wallRocks = makeCurveBoulders(scene);
 
   const pose = new T.Object3D();
   const pebbles = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), new T.MeshStandardMaterial({ roughness: 1, flatShading: true }), 490);
@@ -116,7 +199,10 @@ export function makeGround(scene, tireTracks) {
   ], 3));
   blade.computeVertexNormals();
   const grass = new T.InstancedMesh(blade, new T.MeshStandardMaterial({ roughness: .95, side: T.DoubleSide }), clusters.length * 38);
-  const stones = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), new T.MeshStandardMaterial({ roughness: 1, flatShading: true }), clusters.length * 3);
+  const siteCount = Math.round(trackLength / 42);
+  const stones = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), new T.MeshStandardMaterial({
+    roughness: 1, flatShading: true
+  }), clusters.length * 3 + siteCount * 2);
   const palette = [0x788047, 0x878b53, 0xa2a35f, 0x676441, 0xc3aa65];
   const rocks = [];
   clusters.forEach(([x, z], group) => {
@@ -138,17 +224,19 @@ export function makeGround(scene, tireTracks) {
       pose.updateMatrix();
       const shade = .78 + random() * .35;
       if ((isEight && Math.hypot(pose.position.x, pose.position.z) < 14)
-        || ((isEight || isCrossroads || isStoneback) && isOnTrack(pose.position.x, pose.position.z))) continue;
+        || ((isEight || isCrossroads || isStoneback) && isOnTrack(pose.position.x, pose.position.z))
+        || overlapsRock(pose.position, r * 1.16, wallRocks, .08)) continue;
       stones.setMatrixAt(rocks.length, pose.matrix);
       stones.setColorAt(rocks.length, color.set(0x9b947e).multiplyScalar(shade));
       rocks.push({ x: pose.position.x, z: pose.position.z, radius: r * 1.16, height: r * 1.08 });
     }
   });
+  addRoadBoulders(stones, rocks, siteCount);
   stones.count = rocks.length;
   stones.castShadow = stones.receiveShadow = true;
   grass.receiveShadow = true;
   scene.add(grass, stones);
   const boulders = makeRollingBoulders(stones, rocks, tireTracks?.recordBoulder);
-  if (isStoneback) rocks.push(...makeBoulderRows(scene));
+  rocks.push(...wallRocks);
   return { rocks, boulders };
 }

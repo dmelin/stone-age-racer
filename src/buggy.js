@@ -150,9 +150,9 @@ function canopy(parent, colors, { width = 1.95, depth = 1.68, y: height = 2.44, 
   const random = randomFrom(23);
   const texture = faceTexture((ctx, size) => {
     const dye = ctx.createLinearGradient(0, 0, size, size);
-    dye.addColorStop(0, '#dedede');
+    dye.addColorStop(0, '#eeeeee');
     dye.addColorStop(.55, '#ffffff');
-    dye.addColorStop(1, '#c5c5c5');
+    dye.addColorStop(1, '#e0e0e0');
     ctx.fillStyle = dye;
     ctx.fillRect(0, 0, size, size);
     const stain = (radius, color) => {
@@ -166,7 +166,7 @@ function canopy(parent, colors, { width = 1.95, depth = 1.68, y: height = 2.44, 
       ctx.fill();
     };
     if (striped) {
-      ctx.fillStyle = '#696969';
+      ctx.fillStyle = '#898989';
       for (let y = 11; y < size; y += 27) {
         for (const sign of [-1, 1]) {
           ctx.save();
@@ -186,10 +186,10 @@ function canopy(parent, colors, { width = 1.95, depth = 1.68, y: height = 2.44, 
         ctx.translate(x + random() * 18, y + random() * 17);
         ctx.rotate(random() * 6.28);
         const radius = 7 + random() * 8;
-        stain(radius, '#737373');
+        stain(radius, '#909090');
         if (random() > .2) {
           ctx.translate(3, -1);
-          stain(radius * .57, '#adadad');
+          stain(radius * .57, '#bebebe');
         }
         ctx.restore();
       }
@@ -211,7 +211,13 @@ function canopy(parent, colors, { width = 1.95, depth = 1.68, y: height = 2.44, 
     positions.setXYZ(i, x, sag - ragged * .8, z + Math.sign(z) * ragged);
   }
   hide.computeVertexNormals();
-  const canopyPaint = material(colors[1], { map: texture, side: T.DoubleSide });
+  const canopyPaint = material(colors[1], {
+    map: texture,
+    emissive: colors[1],
+    emissiveMap: texture,
+    emissiveIntensity: .25,
+    side: T.DoubleSide
+  });
   part(parent, hide, canopyPaint, 0, height, center);
   return canopyPaint;
 }

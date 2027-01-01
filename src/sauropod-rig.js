@@ -3,9 +3,8 @@ import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
 import { randomFrom } from './buggy.js';
 import { dinosaurSkin } from './dinosaur-skin.js';
 import { bindSkinnedSurface, makeSpineCurve } from './dinosaur-surface.js';
-import { roadHeightAt } from './road-bumps.js';
+import { makeDinosaurGait } from './dinosaur-gait.js';
 
-const v = (x, y, z) => new T.Vector3(x, y, z);
 const hide = new T.Color(0x548f83);
 const cream = new T.Color(0xdac28e);
 const spotColor = new T.Color(0x376b64);
@@ -30,7 +29,7 @@ const fins = [
   [.32, .36, .24], [.65, .29, .21], [.94, .22, .18], [1.18, .16, .15]
 ].map(([z, height, length]) => ({ z, y: backCrown(z) - .105, height, length }));
 
-export function makeDinosaurRig(parent, { neckPoints, tailPoints, skull, decorate, footprint }) {
+export function makeSauropodRig(parent, { neckPoints, tailPoints, skull, decorate, footprint }) {
   const torso = new T.Bone();
   const chest = new T.Bone(), pelvis = new T.Bone();
   chest.position.set(0, 1.53, -.55);
@@ -154,7 +153,7 @@ export function makeDinosaurRig(parent, { neckPoints, tailPoints, skull, decorat
     const angle = random() * Math.PI * 2;
     const z = random() * 2.45 - 1.21;
     const cross = Math.sqrt(1 - (z / 1.43) ** 2);
-    return { point: v(.87 * Math.sin(angle) * cross, 1.54 + .79 * Math.cos(angle) * cross, z),
+    return { point: new T.Vector3(.87 * Math.sin(angle) * cross, 1.54 + .79 * Math.cos(angle) * cross, z),
       size: .077 + random() * .134, shade: .52 + random() * .45 };
   });
   const point = new T.Vector3(), tint = new T.Color(), sample = { progress: 0, y: 0, z: 0 };
@@ -236,119 +235,5 @@ export function makeDinosaurRig(parent, { neckPoints, tailPoints, skull, decorat
   geometry.setAttribute('skinWeight', new T.BufferAttribute(weights, 4));
   bindSkinnedSurface(parent, torso, geometry, skinMaterial, bones, 'Infield grazer');
 
-  const previous = new T.Vector3(), velocity = new T.Vector3(), target = new T.Vector3();
-  const travel = new T.Vector3();
-  const settleTarget = new T.Vector3();
-  const direction = new T.Vector3(), pole = new T.Vector3(), upper = new T.Vector3(), lowerLeg = new T.Vector3();
-  const down = v(0, -1, 0), up = v(0, 1, 0);
-  const inverse = new T.Quaternion(), heading = new T.Quaternion();
-  const groundFoot = point => { point.y = .18 + roadHeightAt(point.x, point.z); };
-  let lastTime = -1;
-  return { neck, tail, animation, pose(time, stride, walk, feed, turn) {
-    const reset = time < lastTime || lastTime < 0;
-    const elapsed = time - lastTime;
-    if (reset) velocity.set(0, 0, 0);
-    else if (elapsed > 0) velocity.subVectors(parent.position, previous).divideScalar(elapsed).clampLength(0, 1.25);
-    previous.copy(parent.position);
-    lastTime = time;
-    torso.position.y = -.034 - .050 * walk - .038 * feed
-      + Math.sin(stride * 2 - .32) * walk * .022 + Math.sin(time * 1.8) * .010;
-    const bodyWave = Math.sin(stride - .45) * walk;
-    torso.position.x = bodyWave * .055;
-    torso.rotation.z = Math.cos(stride) * walk * .051 + turn * .074;
-    chest.position.x = -.13 * turn - bodyWave * .034;
-    pelvis.position.x = -.10 * turn - bodyWave * .026;
-    chest.rotation.set(
-      Math.sin(stride * 2 - .45) * walk * .064 - feed * .11,
-      Math.sin(stride - .32) * walk * .14 + turn * .32,
-      Math.cos(stride - .38) * walk * .055
-    );
-    pelvis.rotation.set(
-      Math.sin(stride * 2 - 1.15) * walk * .051 + feed * .033,
-      -Math.sin(stride - 1.12) * walk * .13 - turn * .25,
-      -Math.cos(stride - .84) * walk * .05
-    );
-    parent.updateMatrixWorld(true);
-    heading.setFromAxisAngle(up, parent.rotation.y);
-    for (const leg of legs) {
-      const { hip, knee, ankle, front, sign, x, z } = leg;
-      const offset = front ? (sign > 0 ? 0 : .5) : (sign > 0 ? .72 : .22);
-      const cycle = ((stride / (2 * Math.PI)) + offset) % 1;
-      const activeStance = cycle < .66;
-      const stance = activeStance || walk < .085;
-      const progress = activeStance ? cycle / .66 : (cycle - .66) / .34;
-      const swing = smooth(progress, 0, 1);
-      if (!leg.planted) {
-        leg.planted = new T.Vector3();
-        leg.next = new T.Vector3();
-        leg.lastTarget = new T.Vector3();
-        leg.contactYaw = 0;
-        leg.nextYaw = 0;
-      }
-      if (reset) {
-        parent.localToWorld(leg.planted.set(x, .18, z));
-        groundFoot(leg.planted);
-        leg.next.copy(leg.planted);
-        leg.contactYaw = leg.nextYaw = parent.rotation.y;
-        leg.settleAt = null;
-      }
-      if (stance && !leg.stance && !reset) {
-        leg.planted.copy(activeStance ? leg.next : leg.lastTarget);
-        groundFoot(leg.planted);
-        leg.contactYaw = leg.nextYaw;
-        footprint?.(leg.planted, leg.contactYaw, front);
-      }
-      if (stance) {
-        target.copy(leg.planted);
-        if (walk < .085 && !reset) {
-          parent.localToWorld(settleTarget.set(x, .18, z));
-          groundFoot(settleTarget);
-          if (leg.settleAt == null && leg.planted.distanceTo(settleTarget) > .27) leg.settleAt = time;
-          if (leg.settleAt != null) {
-            const settle = Math.min(1, (time - leg.settleAt) / .31);
-            target.lerp(settleTarget, smooth(settle, 0, 1));
-            target.y += .085 * Math.sin(settle * Math.PI) ** 2;
-            if (settle === 1) {
-              leg.planted.copy(target);
-              leg.settleAt = null;
-              footprint?.(leg.planted, leg.contactYaw, front);
-            }
-          }
-        } else leg.settleAt = null;
-      } else {
-        leg.settleAt = null;
-        // Predict the next grounded contact during swing. Neither root translation nor turning can drag a planted foot.
-        const remaining = (1 - progress) * .30;
-        const yawLead = (remaining + .13) * turn * 1.65;
-        leg.nextYaw = parent.rotation.y + yawLead;
-        const lead = remaining + .23;
-        travel.copy(velocity).applyAxisAngle(up, lead * turn * 1.65 * .5);
-        leg.next.set(x, .18, z).applyAxisAngle(up, leg.nextYaw).add(parent.position)
-          .addScaledVector(travel, lead);
-        groundFoot(leg.next);
-        target.copy(leg.planted).lerp(leg.next, swing);
-        target.y = Math.max(target.y, .18 + roadHeightAt(target.x, target.z));
-        target.y += .17 * walk * Math.sin(Math.PI * progress) ** 2;
-      }
-      leg.stance = stance;
-      leg.lastTarget.copy(target);
-      hip.parent.worldToLocal(target);
-      direction.copy(target).sub(hip.position);
-      const reach = Math.min(1.197, direction.length());
-      direction.normalize();
-      pole.set(0, 0, front ? 1 : -1);
-      pole.addScaledVector(direction, -pole.dot(direction)).normalize();
-      const flex = Math.sqrt(.60 ** 2 - (reach / 2) ** 2);
-      upper.copy(direction).multiplyScalar(reach / 2).addScaledVector(pole, flex).normalize();
-      lowerLeg.copy(direction).multiplyScalar(reach / 2).addScaledVector(pole, -flex).normalize();
-      hip.quaternion.setFromUnitVectors(down, upper);
-      lowerLeg.applyQuaternion(inverse.copy(hip.quaternion).invert());
-      knee.quaternion.setFromUnitVectors(down, lowerLeg);
-      const yawDelta = leg.nextYaw - leg.contactYaw;
-      const swingYaw = leg.contactYaw + Math.atan2(Math.sin(yawDelta), Math.cos(yawDelta)) * swing;
-      heading.setFromAxisAngle(up, stance ? leg.contactYaw : swingYaw);
-      knee.getWorldQuaternion(inverse).invert();
-      ankle.quaternion.multiplyQuaternions(inverse, heading);
-    }
-  } };
+  return { neck, tail, animation, pose: makeDinosaurGait(parent, torso, chest, pelvis, legs, footprint) };
 }

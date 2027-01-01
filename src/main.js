@@ -6,7 +6,7 @@ import { makeDizzyMarkers } from './dizzy-markers.js';
 import { bumpCars, coastAirborne, coastDizzy, driveRival, groundSpeedFactor, hitLargeRocks, makeDriver, resetDriver, resetRival, rideOverRocks, steerPlayer, takeOverRival, updateCrashWheels, updateRockRecovery } from './driving.js';
 import { makeGround } from './ground.js';
 import { makeFoliage, makeLeafDebris } from './foliage.js';
-import { makeDinosaur, makeDinoHabitat } from './dinosaur.js';
+import { makeDinosaurHabitat } from './dinosaur-habitat.js';
 import { makeParking } from './parking.js';
 import { collisionSounds, makeRaceAudio } from './race-audio.js';
 import { makeRaceLog } from './race-log.js';
@@ -18,9 +18,10 @@ import { advanceRemoteCar, carState, connectRoom, receiveCar } from './race-netw
 import { countdownSeconds, defaultLaps, footprintBatchSize, formatLapCount, seatCount, sendInterval, validLapCount } from './race-protocol.js';
 import { normalizeRoomCode } from './room-code.js';
 import { angleDelta, makeRacePresentation } from './race-presentation.js';
-import { makeRoadBumps, roadMounds } from './road-bumps.js';
+import { makeRoadBumps, roadHeightAt, roadMounds } from './road-bumps.js';
 import { racesPerSeries, restartDelay, stageRivals } from './race-series.js';
-import { containBuggy, makeTrack, trackForward, trackId, trackPosition } from './track.js';
+import { containBuggy, finishMeter, makeTrack, trackForward, trackId, trackPosition } from './track.js';
+import { makeTrackDinosaurs } from './track-dinosaurs.js';
 import { makeFocus } from './focus.js';
 import { makeWheelSpray } from './wheel-spray.js';
 import { makeTireTracks } from './tire-tracks.js';
@@ -82,10 +83,12 @@ function start(renderer) {
   rocks.push(...makeSponsorSigns(scene, rocks));
   const showStartLines = makeStartLines(scene);
   const leafDebris = makeLeafDebris(scene);
-  const habitat = makeDinoHabitat(rocks, archSurfaces);
+  const habitat = makeDinosaurHabitat(rocks, archSurfaces);
   const foliage = makeFoliage(scene, leafDebris, habitat.foodPositions);
-  const dinosaur = makeDinosaur(scene, habitat, foliage.forage, recordDinoFootprint);
-  rocks.push(...dinosaur.colliders);
+  const wildlife = makeTrackDinosaurs(scene, habitat, foliage.forage, rocks, recordDinoFootprint);
+  const { dinosaurs } = wildlife;
+  const setupCameraPosition = trackPosition(finishMeter, 0, new T.Vector3());
+  const wildlifeCameraTarget = () => dinosaurs.find(dinosaur => dinosaur.visible)?.position ?? setupCameraPosition;
   const vines = makeArchVines(scene, archSurfaces, leafDebris);
   const garage = roster.slice(0, playerEnabled ? roster.length : 3).map(([number, name, model, colors]) => {
     const driver = makeDriver(scene, number, buggyScale, colors, vehicleTypes[model]);
@@ -106,8 +109,8 @@ function start(renderer) {
   const standings = document.querySelector('.standings tbody');
   const hud = makeRaceHud();
   const spray = makeWheelSpray(scene, garage);
-  const checkpointBird = playerEnabled ? makeCheckpointBird(scene, archSurfaces, spray.launchDust,
-    position => audio.play('takeoff', position, .67)) : null;
+  const checkpointBird = makeCheckpointBird(scene, archSurfaces, spray.launchDust,
+    position => audio.play('takeoff', position, .67));
   const updateDizzyMarkers = makeDizzyMarkers(scene, garage);
   const onlineGarage = roster.map(([, , model], slot) => new Map([[model, garage[slot]]]));
   const camera = new T.PerspectiveCamera(38, 1, .2, 100);
@@ -122,7 +125,7 @@ function start(renderer) {
   const birdOffset = new T.Vector3(-2.65, 1.55, -3.50);
   const birdViewOffset = new T.Vector3();
   const up = new T.Vector3(0, 1, 0);
-  let birdCamera = playerEnabled && options.has('bird');
+  let birdCamera = options.has('bird');
   let birdViewYaw;
   let chaseYaw;
 
@@ -132,7 +135,7 @@ function start(renderer) {
   const held = (...codes) => codes.some(code => keyboard.has(code) || [...pointers.values()].includes(code));
   const focusButton = document.querySelector('#focus');
   const birdCameraButton = document.querySelector('#bird-camera');
-  birdCameraButton.hidden = !checkpointBird;
+  birdCameraButton.hidden = false;
   birdCameraButton.setAttribute('aria-pressed', String(birdCamera));
   const setup = document.querySelector('#race-setup');
   const requestedVehicle = options.get('vehicle');
@@ -266,7 +269,7 @@ function start(renderer) {
     drivers.length = 0;
     entries = [];
     for (const driver of garage) driver.root.visible = false;
-    checkpointBird?.reset();
+    checkpointBird.reset();
     showStartLines([0]);
     boulders.reset();
     spray.reset();
@@ -277,7 +280,7 @@ function start(renderer) {
     resetButton.title = 'Return to race setup (R)';
     main.classList.remove('online-race');
     main.classList.add('in-setup');
-    follow.copy(dinosaur.position);
+    follow.copy(wildlifeCameraTarget());
   }
 
   function resetRace() {
@@ -288,6 +291,7 @@ function start(renderer) {
     parkingTime = 0;
     paused = false;
     chaseYaw = undefined;
+    birdViewYaw = undefined;
     finishers.length = 0;
     pendingFootprints.length = 0;
     footprintStamps.length = 0;
@@ -297,6 +301,7 @@ function start(renderer) {
     entries.forEach((entry, index) => {
       entry.color = colors[index];
       entry.driver.racePaint.color.set(entry.color);
+      entry.driver.racePaint.emissive.copy(entry.driver.racePaint.color);
       entry.cells[0].style.setProperty('--race-color', entry.color);
     });
     showStartLines(stageRivals(drivers, raceNumber, buggy, Boolean(onlineRound)));
@@ -326,15 +331,15 @@ function start(renderer) {
       entry.finished = false;
       entry.finishedAt = null;
     }
-    hud.show(entries, lapsPerRace, buggy);
     speedFactor = 1;
     tireTracks.reset();
     boulders.reset();
     spray.reset();
     parking.reset();
     foliage.reset();
-    dinosaur.reset();
-    checkpointBird?.reset(buggy?.startGate);
+    wildlife.reset(onlineRound?.dinosaurSeed ?? Math.floor(Math.random() * 2 ** 32));
+    hud.show(entries, lapsPerRace, buggy, dinosaurs);
+    checkpointBird.reset(watched().startGate);
     follow.copy(watched().root.position);
     vines.reset();
     leafDebris.reset();
@@ -498,7 +503,7 @@ function start(renderer) {
       footprints({ round, prints }) {
         if (onlineRound?.round !== round || isHost()) return;
         footprintStamps.push(...prints);
-        for (const [x, z, , front] of prints) dinoStep({ x, y: dinosaur.position.y, z }, front);
+        for (const [x, z, , front] of prints) dinoStep({ x, y: roadHeightAt(x, z), z }, front);
       },
       vacated({ round, slot }) {
         if (onlineRound?.round !== round) return;
@@ -520,14 +525,19 @@ function start(renderer) {
     if (onlineRound?.round !== message.round) return;
     const driver = entries[message.slot].driver;
     updateReplica(entries[message.slot], message.car);
-    if (message.dinoHit && isHost()) {
+    if (message.dinosaurHits && isHost()) {
       const [x, , z] = message.car.pose;
-      if (Math.hypot(x - dinosaur.position.x, z - dinosaur.position.z) < 4) dinosaur.onImpact(driver);
+      for (const index of message.dinosaurHits) {
+        const dinosaur = dinosaurs[index];
+        if (dinosaur?.visible && Math.hypot(x - dinosaur.position.x, z - dinosaur.position.z) < 4) {
+          dinosaur.onImpact(driver);
+        }
+      }
     }
     message.bots?.forEach((state, slot) => {
       if (state) updateReplica(entries[slot], state);
     });
-    if (message.dinosaur) dinosaur.receive(message.dinosaur);
+    if (message.dinosaurs) wildlife.receive(message.dinosaurs);
   }
 
   function updateReplica(entry, state) {
@@ -551,9 +561,10 @@ function start(renderer) {
     };
     if (isHost()) {
       state.bots = entries.map(entry => entry.driver.human ? null : carState(entry, pendingImpacts.get(entry.driver)));
-      state.dinosaur = dinosaur.snapshot();
+      state.dinosaurs = wildlife.snapshot();
     }
-    if (dinosaur.takeHitReport()) state.dinoHit = true;
+    const dinosaurHits = dinosaurs.flatMap((dinosaur, index) => dinosaur.takeHitReport() ? [index] : []);
+    if (dinosaurHits.length) state.dinosaurHits = dinosaurHits;
     if (room.connection.send(state)) pendingImpacts.clear();
   }
 
@@ -644,15 +655,19 @@ function start(renderer) {
   }
 
   function watchNext() {
+    if (!rivals.length) return;
     watchedIndex = (watchedIndex + 1) % rivals.length;
-    spectateButton.textContent = 'Watching ' + entries[watchedIndex].cells[0].textContent;
+    const { cells, progress, finished } = entries[watchedIndex];
+    spectateButton.textContent = 'Watching ' + cells[0].textContent;
+    checkpointBird.reset(finished ? progress.startGate : progress.nextGate);
+    birdViewYaw = undefined;
     follow.copy(watched().root.position);
     shownSpeed = -1;
   }
 
   window.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
-    if (checkpointBird && event.code === 'KeyB') {
+    if (event.code === 'KeyB') {
       if (!event.repeat) toggleBirdCamera();
       return;
     }
@@ -739,18 +754,20 @@ function start(renderer) {
 
   function step(dt) {
     presentation.capture();
-    if (onlineRound && !isHost()) dinosaur.advanceRemote(dt);
-    else dinosaur.step(drivers, dt);
-    if (!paused) checkpointBird?.step(dt);
+    for (const dinosaur of dinosaurs) {
+      if (onlineRound && !isHost()) dinosaur.advanceRemote(dt);
+      else dinosaur.step(drivers, dt);
+    }
+    if (!paused) checkpointBird.step(dt);
     if (ready || paused || countdownRemaining > 0) {
-      foliage.step([], dt, dinosaur);
+      foliage.step([], dt, dinosaurs);
       return;
     }
     const contactFade = Math.exp(-22 * dt);
     for (const driver of drivers) driver.contactOffset.multiplyScalar(contactFade);
     if (winner && !buggy) {
       parkingTime += dt;
-      parking.step(winner, dt);
+      parking.step(winner, dt, { allowPunts: false });
       if (raceNumber < racesPerSeries && (intermission -= dt) <= 0
         && (parking.isParked(winner) || parkingTime >= parkingGrace)) {
         raceNumber++;
@@ -762,7 +779,7 @@ function start(renderer) {
     for (const driver of drivers) tireTracks.record(driver);
     boulders.step(dt);
     spray.step(dt);
-    foliage.step(drivers, dt, dinosaur);
+    foliage.step(drivers, dt, dinosaurs);
     vines.step(drivers, dt);
     leafDebris.step(dt);
   }
@@ -832,7 +849,7 @@ function start(renderer) {
       const crossing = recordCrossing(progress, driver.root.position);
       if (crossing !== null) {
         const time = raceLog.time() - (1 - crossing) * dt;
-        if (driver === buggy && progress.laps < lapsPerRace) checkpointBird.follow(progress.nextGate);
+        if (driver === watched() && progress.laps < lapsPerRace) checkpointBird.follow(progress.nextGate);
         raceLog.write('checkpoint', { car: driver.number, gate: gate + 1, arc: lapArc(progress, gate) });
         if (gate === progress.startGate) {
           if (progress.laps > laps) {
@@ -871,7 +888,7 @@ function start(renderer) {
         goRemaining = goDuration;
         raceStatus.textContent = runningStatus();
         raceLog.write('green-flag');
-        audio.play('squawk', checkpointBird?.root.position ?? watched().root.position, .82);
+        audio.play('squawk', checkpointBird.root.position, .82);
       }
       showCountdown();
     } else if (!paused && goRemaining > 0) {
@@ -884,7 +901,7 @@ function start(renderer) {
       accumulator -= physicsStep;
     }
     sendRaceState(now);
-    dinosaur.render();
+    for (const dinosaur of dinosaurs) dinosaur.render();
     sendFootprints();
     paintFootprints();
     tireTracks.flush();
@@ -895,7 +912,7 @@ function start(renderer) {
     updateDizzyMarkers(now);
     const cameraTarget = watched();
     const cameraSpeedFactor = buggy ? speedFactor : 1;
-    const watchBird = birdCamera && checkpointBird?.root.visible;
+    const watchBird = birdCamera && checkpointBird.root.visible;
     if (watchBird || !buggy) chaseYaw = undefined;
     if (watchBird) {
       const { position, rotation } = checkpointBird.root;
@@ -916,7 +933,7 @@ function start(renderer) {
       aim.y += cameraAimHeight;
     } else {
       if (cameraTarget) aim.copy(cameraTarget.root.position).addScaledVector(cameraTarget.velocity, .17);
-      else aim.copy(dinosaur.position);
+      else aim.copy(wildlifeCameraTarget());
       follow.lerp(aim, 1 - Math.exp(-4.3 * dt));
       camera.position.copy(follow).add(cameraOffset);
       aim.copy(follow);
@@ -955,6 +972,7 @@ function start(renderer) {
   }
 
   if (playerEnabled) {
+    wildlife.reset(Math.floor(Math.random() * 2 ** 32));
     showSetup();
     racerName.value = sessionStorage.getItem('stone-age-racer-name') ?? '';
     const code = normalizeRoomCode(options.get('join'));

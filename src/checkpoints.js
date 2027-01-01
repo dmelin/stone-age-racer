@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { makeBoulderGeometry } from './boulder-mesh.js';
 import { randomFrom } from './buggy.js';
 import { finishMeter, isCrossroads, isEight, isStoneback, stonebackGateMeters, trackForward, trackLength, trackPosition } from './track.js';
 
@@ -121,40 +122,6 @@ export function recordCrossing(progress, position) {
   return crossing;
 }
 
-function makeBoulder(spec, random) {
-  const { position, size, tilt, detail } = spec;
-  const geometry = new T.IcosahedronGeometry(1, detail);
-  const points = geometry.attributes.position;
-  const smoothNormals = geometry.attributes.normal.clone();
-  const colors = new Float32Array(points.count * 3);
-  const tint = new T.Color();
-  const base = .82 + random() * .28;
-  const phase = random() * Math.PI * 2;
-  for (let i = 0; i < points.count; i++) {
-    const x = points.getX(i), y = points.getY(i), z = points.getZ(i);
-    const bulge = 1 + .13 * Math.sin(x * 3.7 + z * 2.8 + phase) * Math.cos(y * 3.8 - z * 2.1)
-      + .055 * Math.cos(x * 7.3 + y * 5.4 - z * 5.2 + phase);
-    points.setXYZ(i, x * bulge, y * bulge + x * z * .12, z * bulge);
-    const seam = Math.sin(y * 8.5 + x * 1.9 + phase);
-    tint.set(0x9b947e).multiplyScalar(base + seam * .055 + (bulge - 1) * .32);
-    tint.toArray(colors, i * 3);
-  }
-  geometry.computeVertexNormals();
-  const normals = geometry.attributes.normal;
-  const softened = new T.Vector3(), radial = new T.Vector3();
-  for (let i = 0; i < normals.count; i++) {
-    softened.fromBufferAttribute(normals, i).lerp(radial.fromBufferAttribute(smoothNormals, i), .57).normalize();
-    normals.setXYZ(i, softened.x, softened.y, softened.z);
-  }
-  geometry.setAttribute('color', new T.BufferAttribute(colors, 3));
-  geometry.scale(...size);
-  geometry.rotateX((random() - .5) * .48);
-  geometry.rotateY((random() - .5) * .38);
-  geometry.rotateZ(tilt);
-  geometry.translate(...position);
-  return geometry;
-}
-
 function caveArch(seed) {
   const random = randomFrom(87 + seed * 31);
   const mirror = seed % 2 ? 1 : -1;
@@ -163,7 +130,9 @@ function caveArch(seed) {
   const contacts = [];
   function place(x, y, z, width, height, depth, tilt, contactRadius = 0, detail = 2) {
     const position = [mirror * x, y, z];
-    blocks.push(makeBoulder({ position, size: [width, height, depth], tilt: mirror * tilt, detail }, random));
+    blocks.push(makeBoulderGeometry({
+      position, size: [width, height, depth], tilt: mirror * tilt, detail, moss: width > .5
+    }, random));
     if (contactRadius) contacts.push({ x: position[0], z, radius: contactRadius, height: y + height });
   }
 

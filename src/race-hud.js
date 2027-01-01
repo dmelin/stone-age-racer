@@ -4,6 +4,31 @@ import { mapTrackPosition, trackOutline } from './track-map.js';
 
 const get = id => document.getElementById(id);
 const ordinal = place => ({ 1: 'st', 2: 'nd', 3: 'rd' })[place] ?? 'th';
+const svg = tag => document.createElementNS('http://www.w3.org/2000/svg', tag);
+
+function makeCarMarker(model, color, radius) {
+  let marker;
+  if (model === 'speedster') {
+    marker = svg('polygon');
+    marker.setAttribute('points', `0,${-radius * 1.2} ${radius},${radius * .8} ${-radius},${radius * .8}`);
+  } else if (model === 'heavy') {
+    marker = svg('rect');
+    marker.setAttribute('x', -radius);
+    marker.setAttribute('y', -radius);
+    marker.setAttribute('width', 2 * radius);
+    marker.setAttribute('height', 2 * radius);
+  } else {
+    marker = svg('circle');
+    marker.setAttribute('r', radius);
+  }
+  marker.setAttribute('fill', color);
+  return marker;
+}
+
+function moveMarker(marker, position) {
+  const [x, y] = mapTrackPosition(position);
+  marker.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)})`);
+}
 
 export function makeRaceHud() {
   const overlay = document.querySelector('.race-hud');
@@ -13,16 +38,18 @@ export function makeRaceHud() {
   const arc = get('hud-arc');
   const size = get('field-size');
   const order = get('race-order');
-  const markers = get('race-minimap-cars');
+  const cars = get('race-minimap-cars');
+  const wildlife = get('race-minimap-dinosaurs');
   get('race-minimap-track').setAttribute('d', trackOutline);
   const drift = get('drift-indicator');
   const driftPoint = new Vector3();
   let nextUpdate = 0;
   let rows = new Map();
+  let dinosaurMarkers = [];
   let lapsPerRace;
 
   return {
-    show(entries, lapCount, player) {
+    show(entries, lapCount, player, dinosaurs) {
       lapsPerRace = lapCount;
       overlay.hidden = false;
       size.textContent = entries.length;
@@ -38,15 +65,19 @@ export function makeRaceHud() {
         row.append(time, position, label);
         row.style.setProperty('--race-color', entry.color);
         row.classList.toggle('local-player', isPlayer);
-        const marker = document.createElementNS(markers.namespaceURI, 'circle');
-        marker.setAttribute('r', isPlayer ? 2.8 : 1.7);
-        marker.setAttribute('fill', entry.color);
+        const marker = makeCarMarker(entry.driver.model, entry.color, isPlayer ? 2.8 : 1.7);
         if (isPlayer) playerMarker = marker;
         return [entry, { row, marker, time, position, isPlayer }];
       }));
       order.replaceChildren();
-      markers.replaceChildren(...Array.from(rows.values(), ({ marker }) => marker));
-      if (playerMarker) markers.append(playerMarker);
+      cars.replaceChildren(...Array.from(rows.values(), ({ marker }) => marker));
+      if (playerMarker) cars.append(playerMarker);
+      dinosaurMarkers = dinosaurs.map(dinosaur => {
+        const marker = svg('path');
+        marker.setAttribute('d', 'M-1.6 -1.6 L1.6 1.6 M1.6 -1.6 L-1.6 1.6');
+        return { dinosaur, marker };
+      });
+      wildlife.replaceChildren(...dinosaurMarkers.map(({ marker }) => marker));
     },
     hide() {
       overlay.hidden = true;
@@ -54,9 +85,11 @@ export function makeRaceHud() {
     },
     update(now, watched) {
       for (const [entry, { marker }] of rows) {
-        const [x, y] = mapTrackPosition(entry.driver.root.position);
-        marker.setAttribute('cx', x.toFixed(2));
-        marker.setAttribute('cy', y.toFixed(2));
+        moveMarker(marker, entry.driver.root.position);
+      }
+      for (const { dinosaur, marker } of dinosaurMarkers) {
+        marker.style.display = dinosaur.visible ? '' : 'none';
+        if (dinosaur.visible) moveMarker(marker, dinosaur.position);
       }
       if (now < nextUpdate) return;
       nextUpdate = now + 100;

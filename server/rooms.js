@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { normalizeRoomCode } from '../src/room-code.js';
-import { countdownSeconds, defaultLaps, maxLaps, seatCount, validCar, validDinosaur, validFootprints, validLapCount } from '../src/race-protocol.js';
+import { countdownSeconds, defaultLaps, maxLaps, seatCount, validCar, validDinosaurSlot, validDinosaurState, validFootprints, validLapCount } from '../src/race-protocol.js';
 import { vehicleTypes } from '../src/vehicle-types.js';
 
 const tracks = ['dirt', 'eight', 'crossroads', 'stoneback'];
@@ -81,7 +81,7 @@ export function attachRooms(server, { shareUrl = null } = {}) {
     for (const player of room.players) Object.assign(player, { round: room.round, finished: false });
     broadcast(room, {
       type: 'start', round: room.round, at: Date.now() + countdownSeconds * 1000 + 240,
-      players: roster(room), seats: room.seats, laps: room.laps
+      players: roster(room), seats: room.seats, laps: room.laps, dinosaurSeed: randomBytes(4).readUInt32LE()
     });
     announce(room);
   }
@@ -89,16 +89,19 @@ export function attachRooms(server, { shareUrl = null } = {}) {
   function relay(room, player, message) {
     if (!room.round || player.round !== room.round || message.round !== room.round || !validCar(message.car)) return;
     const { pose, progress, finish, impacts } = message.car;
-    const update = { type: 'state', dinoHit: message.dinoHit === true, round: room.round, slot: player.slot, car: { pose, progress, finish, impacts } };
+    const update = { type: 'state', round: room.round, slot: player.slot, car: { pose, progress, finish, impacts } };
+    if (Array.isArray(message.dinosaurHits) && message.dinosaurHits.every(validDinosaurSlot)) {
+      update.dinosaurHits = [...new Set(message.dinosaurHits)];
+    }
     if (room.players[0] === player) {
-      if (!validDinosaur(message.dinosaur) || !Array.isArray(message.bots) || message.bots.length !== room.seats) return;
+      if (!validDinosaurState(message.dinosaurs) || !Array.isArray(message.bots) || message.bots.length !== room.seats) return;
       const occupied = new Set(room.players.filter(p => p.round === room.round).map(p => p.slot));
       update.bots = message.bots.map((car, slot) => {
         if (occupied.has(slot) || !validCar(car)) return null;
         const { pose, progress, finish, impacts } = car;
         return { pose, progress, finish, impacts };
       });
-      update.dinosaur = message.dinosaur;
+      update.dinosaurs = message.dinosaurs;
     }
     broadcast(room, update, player);
     if (finish !== null && !player.finished) {

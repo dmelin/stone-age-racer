@@ -244,11 +244,14 @@ export function makeFoliage(scene, debris, foodPositions = []) {
 
   return {
     forage,
-    step(drivers, dt, dinosaur) {
-      const [front, , rear] = dinosaur?.colliders ?? [];
-      const bodyX = front ? front.x - rear.x : 0;
-      const bodyZ = front ? front.z - rear.z : 0;
-      const bodyLength = Math.hypot(bodyX, bodyZ);
+    step(drivers, dt, dinosaurs) {
+      const bodies = dinosaurs.flatMap(dinosaur => {
+        const front = dinosaur.colliders[0], rear = dinosaur.colliders.at(-1);
+        if (!dinosaur.visible || !front) return [];
+        const bodyX = front.x - rear.x, bodyZ = front.z - rear.z;
+        const bodyLength = Math.hypot(bodyX, bodyZ);
+        return bodyLength ? [{ front, rear, bodyX, bodyZ, bodyLength, y: dinosaur.position.y }] : [];
+      });
       for (const { mesh, plants, wear } of batches) {
         for (const [i, plant] of plants.entries()) {
           if (plant.regrow) {
@@ -258,13 +261,15 @@ export function makeFoliage(scene, debris, foodPositions = []) {
             continue;
           }
           let forceX = 0, forceZ = 0, touched = false;
-          if (bodyLength > 0 && dinosaur.position.y <= plant.y * plant.scale + .25) {
+          for (const { front, rear, bodyX, bodyZ, bodyLength, y } of bodies) {
+            if (y > plant.y * plant.scale + .25) continue;
             // Press away from the closest point on the moving body, from chest to hips.
             const x = plant.x - rear.x, z = plant.z - rear.z;
+            const range = front.radius + plant.reach * plant.scale * .82;
+            if (Math.abs(x) > Math.abs(bodyX) + range || Math.abs(z) > Math.abs(bodyZ) + range) continue;
             const along = T.MathUtils.clamp((x * bodyX + z * bodyZ) / bodyLength ** 2, 0, 1);
             const offsetX = x - along * bodyX, offsetZ = z - along * bodyZ;
             const distance = Math.hypot(offsetX, offsetZ);
-            const range = front.radius + plant.reach * plant.scale * .82;
             if (distance < range) {
               const pressure = 1 - T.MathUtils.smoothstep(distance, .28, range);
               forceX += (offsetX * 2.65 / Math.max(distance, .38) + bodyX / bodyLength * 1.1) * pressure;

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import stoneQuestionUrl from './dino-stone-question.png';
-import { makeDinosaurRig } from './dinosaur-rig.js';
+import { makeSauropodRig } from './sauropod-rig.js';
 import { dinosaurSkin } from './dinosaur-skin.js';
 
 const v = (x, y, z) => new T.Vector3(x, y, z);
@@ -157,14 +157,17 @@ function decorate(chestSkin, head) {
   } };
 }
 
-export function makeDinosaurModel(scene, footprint) {
+let questionMap;
+
+export function makeSauropodModel(scene, footprint) {
   const root = new T.Group();
+  root.name = 'Sauropod';
   scene.add(root);
-  const rig = makeDinosaurRig(root, { neckPoints: upright, tailPoints: restingTail, skull, decorate, footprint });
+  const rig = makeSauropodRig(root, { neckPoints: upright, tailPoints: restingTail, skull, decorate, footprint });
   const { head, jaw, eyes, tag, setCollar } = rig.animation;
-  const map = new T.TextureLoader().load(stoneQuestionUrl);
-  map.colorSpace = T.SRGBColorSpace;
-  const question = new T.Sprite(new T.SpriteMaterial({ map, depthWrite: false, toneMapped: false }));
+  questionMap ??= new T.TextureLoader().load(stoneQuestionUrl);
+  questionMap.colorSpace = T.SRGBColorSpace;
+  const question = new T.Sprite(new T.SpriteMaterial({ map: questionMap, depthWrite: false, toneMapped: false }));
   question.visible = false;
   head.parent.add(question);
   head.rotation.order = 'YXZ';
@@ -172,6 +175,14 @@ export function makeDinosaurModel(scene, footprint) {
   let tailTurn = 0;
   return {
     root,
+    dispose() {
+      root.removeFromParent();
+      root.traverse(object => {
+        if (object.isMesh) object.geometry.dispose();
+        if (object.isSkinnedMesh) object.skeleton.dispose();
+      });
+      question.material.dispose();
+    },
     pose(time, stride, walk, feed, chewing, turn = 0, look = 0, angle = 0) {
       rig.pose(time, stride, walk, feed, turn);
       tailTurn = time < lastTime || lastTime < 0 ? turn :

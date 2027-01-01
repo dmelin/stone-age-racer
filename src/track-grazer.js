@@ -1,137 +1,24 @@
 import { CubicBezierCurve3, MathUtils, Vector3 } from 'three';
-import { crossoverMeters, isInfield, isOnTrack, trackLength, trackPosition } from './track.js';
-import { makeDinosaurModel } from './dinosaur-model.js';
+import { isOnTrack } from './track.js';
 import { angleDelta } from './race-presentation.js';
 import { roadHeightAt } from './road-bumps.js';
 
-const clearance = 3.65;
-const spacing = 1.4;
 const carClearance = 4.35;
-const crossingRadius = 16;
-const crossingHeight = .65;
-const bodyClearance = 1.65;
 const walkingSpeed = 1.13;
 const turningSpeed = 1.65;
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const headingTo = (from, to) => Math.atan2(from.x - to.x, from.z - to.z);
 
-function clearObstacles(from, to, obstacles) {
-  const dx = to.x - from.x, dz = to.z - from.z;
-  const lengthSq = dx * dx + dz * dz;
-  return obstacles.every(obstacle => {
-    const ox = obstacle.x - from.x, oz = obstacle.z - from.z;
-    const reach = obstacle.radius + bodyClearance;
-    if (Math.abs(ox) > reach + Math.abs(dx) || Math.abs(oz) > reach + Math.abs(dz)) return true;
-    const along = ox * dx + oz * dz;
-    // A boulder can roll into an occupied space. Allow the dinosaur to step away.
-    if (obstacle.motion && lengthSq > 0 && along <= 0) return true;
-    const t = lengthSq ? MathUtils.clamp(along / lengthSq, 0, 1) : 0;
-    return (ox - t * dx) ** 2 + (oz - t * dz) ** 2 >= reach ** 2;
-  });
-}
-
-function archObstacles(arches) {
-  return arches.flatMap(({ arch }) => {
-    arch.geometry.computeBoundingBox();
-    const { min, max } = arch.geometry.boundingBox;
-    const pieces = Math.ceil((max.x - min.x) / 1.5);
-    const width = (max.x - min.x) / pieces;
-    const radius = Math.hypot(width / 2, (max.z - min.z) / 2);
-    return Array.from({ length: pieces }, (_, i) => {
-      const point = arch.localToWorld(new Vector3(min.x + (i + .5) * width, 0, (max.z + min.z) / 2));
-      return { x: point.x, z: point.z, radius };
-    });
-  });
-}
-
-export function makeDinoHabitat(rocks = [], arches = []) {
-  const staticObstacles = [...rocks.filter(rock => !rock.motion && rock.height >= .22), ...archObstacles(arches)];
-  const rollingRocks = rocks.filter(rock => rock.motion);
-  const edge = new Vector3();
-  const start = trackPosition(0, 0, new Vector3());
-  let xMin = Infinity, zMin = Infinity, xMax = -Infinity, zMax = -Infinity;
-  for (let d = 0; d < trackLength; d += 1) {
-    trackPosition(d, 0, edge);
-    xMin = Math.min(xMin, edge.x);
-    zMin = Math.min(zMin, edge.z);
-    xMax = Math.max(xMax, edge.x);
-    zMax = Math.max(zMax, edge.z);
-  }
-  const grid = new Map();
-  const crossings = crossoverMeters.map(meter => trackPosition(meter, 0, new Vector3()));
-  const nearCrossing = (x, z) => crossings.some(center => Math.hypot(x - center.x, z - center.z) < crossingRadius)
-    && roadHeightAt(x, z) < crossingHeight;
-  const canWalkAt = (x, z, crossing) => isInfield(x, z, clearance) || (crossing && nearCrossing(x, z));
-  for (let x = Math.floor(xMin); x <= xMax; x += spacing) {
-    for (let z = Math.floor(zMin); z <= zMax; z += spacing) {
-      const infield = isInfield(x, z, clearance);
-      const point = { x, z };
-      if ((infield || nearCrossing(x, z)) && clearObstacles(point, point, staticObstacles)) grid.set(
-        [Math.round((x - Math.floor(xMin)) / spacing), Math.round((z - Math.floor(zMin)) / spacing)].join(','),
-        { x, z, infield, field: null, neighbors: [] }
-      );
-    }
-  }
-  const nodes = [...grid.values()].filter(node => node.infield).sort((a, b) => distance(a, start) - distance(b, start));
-  for (const [key, node] of grid) {
-    const [i, j] = key.split(',').map(Number);
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const next = grid.get([i + dx, j + dz].join(','));
-      if (!next || !clearObstacles(node, next, staticObstacles)) continue;
-      const samples = [.25, .5, .75].map(t => [
-        MathUtils.lerp(node.x, next.x, t), MathUtils.lerp(node.z, next.z, t)
-      ]);
-      if (samples.every(([x, z]) => isInfield(x, z, clearance))) node.neighbors.push(next);
-      else if (samples.every(([x, z]) => nearCrossing(x, z) || isInfield(x, z, clearance))
-        && (nearCrossing(node.x, node.z) || nearCrossing(next.x, next.z))) {
-        node.neighbors.push(next);
-      }
-    }
-  }
-  // Label the meadows independently so crossing routes have a destination off the road.
-  let fields = 0;
-  for (const origin of nodes) {
-    if (origin.field !== null) continue;
-    origin.field = fields++;
-    const queue = [origin];
-    for (const node of queue) {
-      for (const next of node.neighbors) {
-        if (!next.infield || next.field !== null) continue;
-        next.field = origin.field;
-        queue.push(next);
-      }
-    }
-  }
-  const foods = [];
-  for (const node of nodes) {
-    if (foods.length >= 16) break;
-    const angle = foods.length * 2.4 + .7;
-    const x = node.x + Math.sin(angle) * 2.55;
-    const z = node.z + Math.cos(angle) * 2.55;
-    if (isInfield(x, z, .65) && foods.every(food => distance(food, { x, z }) > 5)) {
-      foods.push({ x, z });
-    }
-  }
-  return {
-    nodes,
-    foodPositions: foods,
-    canCross: crossings.length > 0 && fields > 1,
-    canWalkAt,
-    clearStaticPath: (from, to) => clearObstacles(from, to, staticObstacles),
-    clearPath: (from, to) => clearObstacles(from, to, staticObstacles) && clearObstacles(from, to, rollingRocks),
-    clearRollingRocks: (from, to) => clearObstacles(from, to, rollingRocks)
-  };
-}
-
-export function makeDinosaur(scene, habitat, forage, footprint) {
-  const model = makeDinosaurModel(scene, footprint);
+export function makeTrackGrazer(model, habitat, forage, clearHerd, {
+  colliderOffsets, colliderRadius, colliderHeight, forageReach
+}) {
   const position = model.root.position;
-  const colliders = [-.78, 0, .74].map(offset => ({
-    offset, onImpact, dinosaur: true, x: 0, z: 0, radius: .75, height: 2.15
+  const colliders = colliderOffsets.map(offset => ({
+    offset, onImpact, dinosaur: true, x: 0, z: 0, radius: colliderRadius, height: colliderHeight
   }));
   let node, route, leg, target, time, hunger, feeding, feed, walk, stride, yaw;
-  let retry, turn, remote, eaten;
-  let field, nextCrossing, committed;
+  let retry, turn, remote;
+  let field, nextCrossing, committed, indexOffset;
 
   let watching, lookTime, look, lookAngle, pendingHit;
 
@@ -221,7 +108,7 @@ export function makeDinosaur(scene, habitat, forage, footprint) {
         const from = current === node ? position : current;
         const clearPath = current === node ? habitat.clearPath : habitat.clearRollingRocks;
         if (previous.has(next) || (!useCrossings && next.field !== field)
-          || !clearPath(from, next)
+          || !clearPath(from, next) || !clearHerd(from, next)
           || (!committed && !clearTraffic(from, next, drivers))) continue;
         previous.set(next, current);
         queue.push(next);
@@ -237,9 +124,9 @@ export function makeDinosaur(scene, habitat, forage, footprint) {
         for (const candidate of queue) {
           if (candidate.field !== field) continue;
           const reach = distance(plant, candidate);
-          if (reach < 2.77 || reach > 3.24) continue;
+          if (reach < forageReach[0] || reach > forageReach[1]) continue;
           if (drivers.some(driver => distance(candidate, driver.root.position) < carClearance)) continue;
-          const score = distance(node, candidate) + distance(node, plant) * .5 + Math.abs(reach - 3.08) * 2;
+          const score = distance(node, candidate) + distance(node, plant) * .5 + Math.abs(reach - forageReach[2]) * 2;
           if (score >= cost) continue;
           destination = candidate;
           target = plant;
@@ -274,7 +161,7 @@ export function makeDinosaur(scene, habitat, forage, footprint) {
         for (let j = Math.min(i + 4, route.length - 1); j > i; j--) {
           const to = route[j];
           if (route.slice(i + 1, j + 1).some(point => point.field !== field) ||
-            !habitat.clearPath(from, to) || !clearTraffic(from, to, drivers)) continue;
+            !habitat.clearPath(from, to) || !clearHerd(from, to) || !clearTraffic(from, to, drivers)) continue;
           const samples = Math.ceil(distance(from, to) / .2);
           let clear = true;
           for (let k = 1; k < samples && clear; k++) {
@@ -290,17 +177,18 @@ export function makeDinosaur(scene, habitat, forage, footprint) {
     }
   }
 
-  function reset() {
+  function reset(spawn, index) {
     remote = watching = null;
     pendingHit = false;
     lookTime = look = lookAngle = 0;
-    eaten = 0;
-    node = habitat.nodes.find(candidate => habitat.clearRollingRocks(candidate, candidate));
+    node = spawn;
+    for (const collider of colliders) collider.height = node ? colliderHeight : 0;
     model.root.visible = Boolean(node);
     if (!node) return;
     position.set(node.x, 0, node.z);
     field = node.field;
-    nextCrossing = 9;
+    nextCrossing = 9 + index * 3;
+    indexOffset = index % 4 * .08;
     committed = false;
     time = feed = walk = stride = feeding = turn = 0;
     hunger = 4;
@@ -314,11 +202,11 @@ export function makeDinosaur(scene, habitat, forage, footprint) {
     model.pose(0, 0, 0, 0, 0);
   }
 
-  reset();
   return {
     position,
-    visible: model.root.visible,
-    colliders: node ? colliders : [],
+    get visible() { return model.root.visible; },
+    colliders,
+    dispose: model.dispose,
     reset,
     onImpact,
     takeHitReport() {
@@ -327,22 +215,15 @@ export function makeDinosaur(scene, habitat, forage, footprint) {
       return hit;
     },
     snapshot() {
-      const foodMask = forage.reduce((mask, plant, i) => mask | (Number(!plant.available()) << i), 0);
       return [position.x, position.z, yaw ?? 0, time ?? 0, stride ?? 0, walk ?? 0,
-        feed ?? 0, feeding ?? 0, turn ?? 0, foodMask, look, lookAngle];
+        feed ?? 0, feeding ?? 0, turn ?? 0, look, lookAngle];
     },
     receive(state) {
       remote = state;
-      const foodMask = state[9];
-      forage.forEach((plant, i) => {
-        const bit = 1 << i;
-        if ((foodMask & bit) && !(eaten & bit)) plant.eat({ x: state[0], z: state[1] });
-      });
-      eaten = foodMask;
     },
     advanceRemote(dt) {
       if (!remote || !node) return;
-      const [x, z, heading, clock, phase, walking, eating, feedingTime, turning, , looking, lookYaw] = remote;
+      const [x, z, heading, clock, phase, walking, eating, feedingTime, turning, looking, lookYaw] = remote;
       const blend = 1 - Math.exp(-20 * dt);
       position.x += (x - position.x) * blend;
       position.z += (z - position.z) * blend;
@@ -389,7 +270,7 @@ export function makeDinosaur(scene, habitat, forage, footprint) {
           retry = 1.2;
         }
       } else {
-        if (!route.length && (committed || (!target && retry <= 0 && feed < .12))) {
+        if (!route.length && retry <= 0 && (committed || (!target && feed < .12))) {
           plan(drivers);
           retry = .9;
         }
@@ -420,7 +301,8 @@ export function makeDinosaur(scene, habitat, forage, footprint) {
               z: MathUtils.lerp(position.z, next.z, travel / d)
             };
             if (!leg.curve) facing = next;
-            if (habitat.clearRollingRocks(position, prospective)
+            const herdClear = clearHerd(position, prospective);
+            if (habitat.clearRollingRocks(position, prospective) && herdClear
               && (committed || clearTraffic(position, prospective, drivers))) {
               if (leg.curve && travel > 0) {
                 yaw += change;
@@ -432,6 +314,11 @@ export function makeDinosaur(scene, habitat, forage, footprint) {
               moving = travel / (dt * walkingSpeed);
               leg.traveled += travel;
               if (progress >= 1) arrive();
+            } else if (!herdClear) {
+              route = [];
+              leg = null;
+              target = null;
+              retry = .35 + indexOffset;
             } else if (committed) {
               plan(drivers);
             } else if (retry <= 0) {

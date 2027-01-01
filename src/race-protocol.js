@@ -28,7 +28,12 @@ function validImpacts(impacts) {
   });
 }
 
-export const validDinosaur = state => isTuple(state, 12);
+export function validDinosaurState(state) {
+  return Array.isArray(state?.poses) && state.poses.every(pose => isTuple(pose, 11))
+    && Number.isInteger(state.foodMask) && state.foodMask >= 0 && state.foodMask <= 0xffff;
+}
+
+export const validDinosaurSlot = index => Number.isInteger(index) && index >= 0;
 
 export function validFootprints(prints) {
   return Array.isArray(prints) && prints.length > 0 && prints.length <= footprintBatchSize
