@@ -1,8 +1,9 @@
 import * as T from 'three';
 import { roadHeightAt } from './road-bumps.js';
+import { isCrossroads } from './track.js';
 
-const mapSize = 96;
-const mapCenter = new T.Vector2(-13, -2);
+const mapSize = isCrossroads ? 126 : 96;
+const mapCenter = new T.Vector2(isCrossroads ? 0 : -13, -2);
 const resolution = 2048;
 const maxVertices = 1024 * 6;
 
@@ -32,8 +33,29 @@ export function makeTireTracks(renderer) {
     `,
     fragmentShader: `
       varying vec4 tread;
+      float pad(vec2 uv, vec2 center, vec2 radius) {
+        return 1.0 - smoothstep(0.72, 1.0, length((uv - center) / radius));
+      }
       void main() {
+        if (tread.w < 0.0) {
+          vec2 uv = tread.xy;
+          float toes = max(pad(uv, vec2(0.0, 0.58), vec2(0.23, 0.38)),
+            pad(vec2(abs(uv.x), uv.y), vec2(0.48, 0.36), vec2(0.27, 0.37)));
+          float heel = pad(uv, vec2(0.0, -0.22), vec2(0.68, 0.67));
+          float print = max(toes, heel);
+          gl_FragColor = vec4(print * -tread.w * 0.91, print * 0.09, 0.0, 1.0);
+          return;
+        }
         float across = abs(tread.x);
+        if (tread.z < 0.0) {
+          float edge = 0.79 + 0.09 * sin(tread.y * 18.0 + tread.x * 5.0);
+          float rut = 1.0 - smoothstep(0.25, edge, across);
+          float ridge = smoothstep(edge - 0.28, edge - 0.04, across)
+            * (1.0 - smoothstep(edge, 1.0, across));
+          float roughness = 0.85 + 0.15 * sin(tread.y * 29.0 - tread.x * 12.0);
+          gl_FragColor = vec4(rut * roughness * 0.66, ridge * 0.42, 0.0, 1.0);
+          return;
+        }
         float lane = 1.0 - smoothstep(0.03, 0.95, across);
         float shoulder = smoothstep(0.29, 0.73, across) * (1.0 - smoothstep(0.69, 1.0, across));
         float lug = 0.91 + 0.09 * cos(tread.y * 42.0 + across * 2.8);
@@ -60,6 +82,7 @@ export function makeTireTracks(renderer) {
 
   let vertexCount = 0;
   let wheelHistory = new WeakMap();
+  let boulderHistory = new WeakMap();
   const wheelCenter = new T.Vector3();
   const previousClearColor = new T.Color();
 
@@ -146,6 +169,41 @@ export function makeTireTracks(renderer) {
       }
     },
 
+    recordBoulder(rock, x, z) {
+      let history = boulderHistory.get(rock);
+      if (!history) {
+        history = { x: rock.x, z: rock.z, phase: 0 };
+        boulderHistory.set(rock, history);
+      }
+      const distance = Math.hypot(x - history.x, z - history.z);
+      if (distance < .075) return;
+      addStroke(history, x, z, rock.radius * 1.7, distance, -1, 1);
+      history.x = x;
+      history.z = z;
+      history.phase += distance;
+    },
+
+    recordFootprint(position, yaw, front) {
+      if (vertexCount + 6 > maxVertices) return false;
+      const width = front ? .52 : .60;
+      const length = front ? .70 : .77;
+      const sin = Math.sin(yaw), cos = Math.cos(yaw);
+      // The planted point is the ankle. Center the print under the foot and toes.
+      const x = position.x - sin * .10, z = position.z - cos * .10;
+      const corner = (across, forward) => vertex(
+        x + across * cos * width / 2 - forward * sin * length / 2,
+        z - across * sin * width / 2 - forward * cos * length / 2,
+        across, forward, 0, -.95
+      );
+      corner(-1, -1);
+      corner(1, -1);
+      corner(1, 1);
+      corner(-1, -1);
+      corner(1, 1);
+      corner(-1, 1);
+      return true;
+    },
+
     flush() {
       if (!vertexCount) return;
       geometry.setDrawRange(0, vertexCount);
@@ -166,6 +224,7 @@ export function makeTireTracks(renderer) {
 
     reset() {
       wheelHistory = new WeakMap();
+      boulderHistory = new WeakMap();
       vertexCount = 0;
       const previous = renderer.getRenderTarget();
       renderer.getClearColor(previousClearColor);

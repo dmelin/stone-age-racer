@@ -111,5 +111,5 @@ export function makeGround(scene, tireTracks) {
   stones.castShadow = stones.receiveShadow = true;
   grass.receiveShadow = true;
   scene.add(grass, stones);
-  return { rocks, boulders: makeRollingBoulders(stones, rocks) };
+  return { rocks, boulders: makeRollingBoulders(stones, rocks, tireTracks?.recordBoulder) };
 }

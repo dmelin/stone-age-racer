@@ -3,14 +3,18 @@ import { makeArchVines } from './arch-vines.js';
 import { gateCount, makeArches, makeLapTracker, recordCrossing } from './checkpoints.js';
 import { makeCheckpointBird } from './checkpoint-bird.js';
 import { makeDizzyMarkers } from './dizzy-markers.js';
-import { bumpCars, coastAirborne, coastDizzy, driveRival, groundSpeedFactor, hitLargeRocks, makeDriver, resetDriver, resetRival, rideOverRocks, steerPlayer, updateCrashWheels, updateRockRecovery } from './driving.js';
+import { bumpCars, coastAirborne, coastDizzy, driveRival, groundSpeedFactor, hitLargeRocks, makeDriver, resetDriver, resetRival, rideOverRocks, steerPlayer, takeOverRival, updateCrashWheels, updateRockRecovery } from './driving.js';
 import { makeGround } from './ground.js';
 import { makeFoliage, makeLeafDebris } from './foliage.js';
 import { makeDinosaur, makeDinoHabitat } from './dinosaur.js';
 import { makeParking } from './parking.js';
 import { makeRaceLog } from './race-log.js';
-import { shuffledRaceColors } from './race-colors.js';
-import { makeRacePresentation } from './race-presentation.js';
+import { raceColors, shuffledRaceColors } from './race-colors.js';
+import { makeLobby } from './race-lobby.js';
+import { advanceRemoteCar, carState, connectRoom, receiveCar } from './race-network.js';
+import { countdownSeconds, footprintBatchSize, seatCount, sendInterval } from './race-protocol.js';
+import { normalizeRoomCode } from './room-code.js';
+import { angleDelta, makeRacePresentation } from './race-presentation.js';
 import { makeRoadBumps, roadMounds } from './road-bumps.js';
 import { lapsPerRace, racesPerSeries, restartDelay, stageRivals } from './race-series.js';
 import { containBuggy, makeTrack, startingYaw, trackId, trackName, trackPosition } from './track.js';
@@ -25,7 +29,6 @@ const options = new URLSearchParams(location.search);
 const playerEnabled = !options.has('balance');
 const physicsStep = 1 / 120;
 const parkingGrace = 8.5;
-const countdownDuration = 3;
 const goDuration = .65;
 const status = document.querySelector('#status');
 const vehicleNames = { standard: 'Standard', speedster: 'Speedster', heavy: 'Heavy' };
@@ -67,9 +70,9 @@ function start(renderer) {
   const archSurfaces = [];
   rocks.push(...makeArches(scene, surface => archSurfaces.push(surface)));
   const leafDebris = makeLeafDebris(scene);
-  const habitat = makeDinoHabitat();
+  const habitat = makeDinoHabitat(rocks, archSurfaces);
   const foliage = makeFoliage(scene, leafDebris, habitat.foodPositions);
-  const dinosaur = makeDinosaur(scene, habitat, foliage.forage);
+  const dinosaur = makeDinosaur(scene, habitat, foliage.forage, recordDinoFootprint);
   rocks.push(...dinosaur.colliders);
   const vines = makeArchVines(scene, archSurfaces, leafDebris);
   const garage = roster.slice(0, playerEnabled ? roster.length : 3).map(([number, model, colors]) => {
@@ -91,10 +94,14 @@ function start(renderer) {
   const spray = makeWheelSpray(scene, garage);
   const checkpointBird = playerEnabled ? makeCheckpointBird(scene, archSurfaces, spray.launchDust) : null;
   const updateDizzyMarkers = makeDizzyMarkers(scene, garage);
+  const onlineGarage = roster.map(([, model], slot) => new Map([[model, garage[slot]]]));
   const camera = new T.PerspectiveCamera(38, 1, .2, 100);
   const focus = makeFocus(renderer, camera);
   const follow = new T.Vector3();
   const cameraOffset = new T.Vector3(8, 29, 17);
+  const chaseOffset = new T.Vector3(0, cameraOffset.y, Math.hypot(cameraOffset.x, cameraOffset.z));
+  const chaseYawResponse = 9;
+  const cameraAimHeight = 1.85;
   const sunOffset = new T.Vector3(-6, 13, -5);
   const aim = new T.Vector3();
   const birdOffset = new T.Vector3(-2.65, 1.55, -3.50);
@@ -102,6 +109,7 @@ function start(renderer) {
   const up = new T.Vector3(0, 1, 0);
   let birdCamera = playerEnabled && options.has('bird');
   let birdViewYaw;
+  let chaseYaw;
 
   const keyboard = new Set();
   const pointers = new Map();
@@ -122,6 +130,10 @@ function start(renderer) {
   const vehicleChoices = document.querySelector('#vehicle-choices');
   const racePanel = document.querySelector('#race-panel');
   const resumeButton = document.querySelector('#resume-race');
+  const returnButton = document.querySelector('#return-to-lobby');
+  const roomError = document.querySelector('#room-error');
+  const joinCode = document.querySelector('#join-code');
+  const racerName = document.querySelector('#racer-name');
   for (const [model, name] of Object.entries(vehicleNames)) {
     const { mass, handling, speed } = vehicleTypes[model];
     const label = document.createElement('label');
@@ -145,6 +157,7 @@ function start(renderer) {
   const countdownDisplay = document.querySelector('#start-countdown');
   const raceResults = document.querySelector('#race-results');
   const resetButton = document.querySelector('#reset');
+  const resetLabel = document.querySelector('#reset-label');
   if (!playerEnabled) {
     resetButton.title = 'Restart series (R)';
     document.querySelector('#reset-label').textContent = 'Reset';
@@ -168,6 +181,14 @@ function start(renderer) {
   let parkingTime = 0;
   let countdownRemaining = 0;
   let goRemaining = 0;
+  let room;
+  let onlineRound = null;
+  let nextSend = 0;
+  const pendingFootprints = [];
+  const footprintStamps = [];
+  const isHost = () => onlineRound && room.host === room.id;
+  const owns = driver => !onlineRound || driver === buggy || (!driver.human && isHost());
+  const lobby = makeLobby(() => room?.connection.send({ type: 'start' }), () => leaveRoom(), trackId);
 
   const runningStatus = () => buggy ? 'Race underway · ' + lapsPerRace + ' laps'
     : 'Race ' + raceNumber + ' of ' + racesPerSeries + ' · ' + lapsPerRace + ' laps';
@@ -184,6 +205,11 @@ function start(renderer) {
     buggy = playerEnabled ? primary.find(driver => driver.model === model) : null;
     rivals = [...primary.filter(driver => driver !== buggy), ...garage.slice(3)].slice(0, opponentCount);
     drivers.splice(0, drivers.length, ...(buggy ? [buggy, ...rivals] : rivals));
+    for (const driver of drivers) driver.human = null;
+    showGrid();
+  }
+
+  function showGrid() {
     watchedIndex = 0;
     for (const driver of garage) driver.root.visible = drivers.includes(driver);
     standings.replaceChildren();
@@ -192,7 +218,8 @@ function start(renderer) {
       row.dataset.racer = driver.number;
       const name = document.createElement('th');
       name.scope = 'row';
-      name.textContent = driver.number + ' · ' + vehicleNames[driver.model] + (driver === buggy ? ' (you)' : '');
+      name.textContent = (driver.human?.name ?? driver.number) + ' · ' + vehicleNames[driver.model]
+        + (driver === buggy ? ' (you)' : '');
       row.append(name);
       row.insertCell();
       row.insertCell();
@@ -204,6 +231,13 @@ function start(renderer) {
     ready = true;
     paused = false;
     countdownRemaining = goRemaining = 0;
+    onlineRound = null;
+    pendingFootprints.length = 0;
+    footprintStamps.length = 0;
+    buggy = null;
+    rivals = [];
+    shownSpeed = -1;
+    resumeButton.hidden = returnButton.hidden = true;
     showCountdown();
     keyboard.clear();
     pointers.clear();
@@ -215,6 +249,9 @@ function start(renderer) {
     spray.reset();
     setup.hidden = false;
     racePanel.hidden = true;
+    resetLabel.textContent = 'Race setup';
+    resetButton.title = 'Return to race setup (R)';
+    main.classList.remove('online-race');
     main.classList.add('in-setup');
     follow.copy(dinosaur.position);
   }
@@ -223,30 +260,39 @@ function start(renderer) {
     winner = null;
     parkingTime = 0;
     paused = false;
+    chaseYaw = undefined;
     finishers.length = 0;
+    pendingFootprints.length = 0;
+    footprintStamps.length = 0;
     resumeButton.hidden = true;
-    const colors = shuffledRaceColors();
+    const colors = onlineRound ? raceColors : shuffledRaceColors();
     entries.forEach(({ driver, cells }, index) => {
       driver.racePaint.color.set(colors[index]);
       cells[0].style.setProperty('--race-color', colors[index]);
     });
-    stageRivals(drivers, raceNumber, buggy);
+    stageRivals(drivers, raceNumber, buggy, Boolean(onlineRound));
     raceLog.startRace(raceNumber, drivers);
-    countdownRemaining = countdownDuration;
+    countdownRemaining = onlineRound
+      ? Math.max(.001, (onlineRound.at - room.clockOffset - Date.now()) / 1000)
+      : countdownSeconds;
     goRemaining = 0;
     raceStatus.textContent = 'Get ready · ' + lapsPerRace + ' laps';
     showCountdown();
-    if (buggy) {
-      resetDriver(buggy);
-      trackPosition(buggy.start, buggy.lane, buggy.root.position);
-      buggy.root.rotation.y = startingYaw;
+    for (const driver of drivers) {
+      driver.remotePose = null;
+      if (onlineRound || driver !== buggy) resetRival(driver);
+      else resetDriver(driver);
+      if (driver === buggy || driver.human) {
+        trackPosition(driver.start, driver.lane, driver.root.position);
+        driver.root.rotation.y = startingYaw;
+      }
     }
-    for (const rival of rivals) resetRival(rival);
     presentation.capture();
     for (const entry of entries) {
       entry.progress = makeLapTracker(entry.driver.root.position);
       entry.lapStarted = null;
       entry.finished = false;
+      entry.finishedAt = null;
     }
     speedFactor = 1;
     tireTracks.reset();
@@ -269,11 +315,26 @@ function start(renderer) {
     resetRace();
   }
 
-  function finishRace(entry) {
+  function finishRace(entry, time = raceLog.time()) {
     entry.finished = true;
     finishers.push(entry);
-    const time = raceLog.time();
     entry.finishedAt = time;
+    if (onlineRound) {
+      finishers.sort((a, b) => a.finishedAt - b.finishedAt || a.driver.slot - b.driver.slot);
+      raceResults.replaceChildren(...finishers.map(finisher => {
+        const result = document.createElement('li');
+        result.textContent = finisher.cells[0].textContent + ' · ' + finisher.finishedAt.toFixed(1) + ' s';
+        return result;
+      }));
+      const place = finishers.findIndex(finisher => finisher.driver === buggy) + 1;
+      if (place) {
+        winner = finishers[0].driver;
+        raceStatus.textContent = 'Finished · Place ' + place;
+      }
+      raceLog.write('car-finish', { car: entry.driver.number, seconds: +time.toFixed(3) });
+      raceLog.flush();
+      return;
+    }
     const result = document.createElement('li');
     result.textContent = entry.cells[0].textContent + ' · ' + time.toFixed(1) + ' s';
     raceResults.appendChild(result);
@@ -303,9 +364,18 @@ function start(renderer) {
     event.preventDefault();
     const settings = new FormData(setup);
     const model = settings.get('vehicle');
+    if (!ready || !Object.hasOwn(vehicleTypes, model)) return;
+    const mode = event.submitter?.value;
+    if (mode === 'join') {
+      joinRoom(mode, model, normalizeRoomCode(settings.get('room')), settings.get('racer'));
+      return;
+    }
     const opponents = Number(settings.get('opponents'));
-    if (!ready || !Object.hasOwn(vehicleTypes, model) || !Number.isInteger(opponents)
-      || opponents < 1 || opponents > 5) return;
+    if (!Number.isInteger(opponents) || opponents < 1 || opponents >= seatCount) return;
+    if (mode === 'host') {
+      joinRoom(mode, model, null, settings.get('racer'), opponents);
+      return;
+    }
     setGrid(model, opponents);
     ready = false;
     setup.hidden = true;
@@ -314,7 +384,160 @@ function start(renderer) {
     restartSeries();
   }
 
+  function leaveRoom(message = '') {
+    room?.connection.close();
+    room = null;
+    lobby.hide();
+    showSetup();
+    roomError.hidden = !message;
+    roomError.textContent = message;
+  }
+
+  function showLobby() {
+    showSetup();
+    setup.hidden = true;
+    lobby.show();
+  }
+
+  function onlineDriver(slot, human) {
+    const [number, defaultModel, colors] = roster[slot];
+    const model = human?.model ?? defaultModel;
+    const pool = onlineGarage[slot];
+    if (!pool.has(model)) {
+      const driver = makeDriver(scene, number, buggyScale, colors, vehicleTypes[model]);
+      driver.model = model;
+      driver.report = (event, data) => raceLog.write(event, { car: number, ...data });
+      garage.push(driver);
+      pool.set(model, driver);
+      presentation.add(driver);
+      spray.add(driver);
+      updateDizzyMarkers.add(driver);
+    }
+    const driver = pool.get(model);
+    driver.human = human;
+    driver.slot = slot;
+    return driver;
+  }
+
+  function startOnlineRace(message) {
+    onlineRound = message;
+    const grid = Array.from({ length: message.seats ?? seatCount }, (_, slot) =>
+      onlineDriver(slot, message.players.find(player => player.slot === slot) ?? null));
+    buggy = grid.find(driver => driver.human?.id === room.id);
+    rivals = grid.filter(driver => driver !== buggy);
+    drivers.splice(0, drivers.length, ...grid);
+    showGrid();
+    ready = false;
+    nextSend = 0;
+    returnButton.hidden = true;
+    lobby.hide();
+    racePanel.hidden = false;
+    resetLabel.textContent = 'Leave room';
+    resetButton.title = 'Leave room (R)';
+    main.classList.add('online-race');
+    main.classList.remove('in-setup');
+    restartSeries();
+  }
+
+  function joinRoom(type, model, code, name, opponents) {
+    if (type === 'join' && !code) return leaveRoom('Enter the 16-character room code from your host.');
+    setup.hidden = true;
+    lobby.connect();
+    sessionStorage.setItem('stone-age-racer-name', name);
+    room = { connection: connectRoom({ type, track: trackId, room: code, model, name, opponents }, {
+      welcome(message) {
+        room.id = message.id;
+        room.clockOffset = message.clockOffset;
+        lobby.welcome(message);
+      },
+      track(message) {
+        const next = new URL(location.href);
+        next.searchParams.set('track', message.track);
+        next.searchParams.set('vehicle', model);
+        next.searchParams.set('join', message.code);
+        location.replace(next);
+      },
+      room(message) {
+        room.host = message.host;
+        returnButton.hidden = !onlineRound || message.racing;
+        lobby.room(message, room.id);
+      },
+      start: startOnlineRace,
+      state: receiveRaceState,
+      footprints({ round, prints }) {
+        if (onlineRound?.round !== round || isHost()) return;
+        footprintStamps.push(...prints);
+      },
+      vacated({ round, slot }) {
+        if (onlineRound?.round !== round) return;
+        const entry = entries[slot];
+        entry.driver.human = null;
+        entry.cells[0].textContent = entry.driver.number + ' · ' + vehicleNames[entry.driver.model] + ' (AI)';
+        if (isHost()) takeOverRival(entry.driver, entry.progress.laps);
+      },
+      aborted: showLobby,
+      error: ({ message }) => leaveRoom(message),
+      closed: () => leaveRoom('Connection to the race room was lost.')
+    }) };
+  }
+
+  function receiveRaceState(message) {
+    if (onlineRound?.round !== message.round) return;
+    updateReplica(entries[message.slot], message.car);
+    message.bots?.forEach((state, slot) => {
+      if (state) updateReplica(entries[slot], state);
+    });
+    if (message.dinosaur) dinosaur.receive(message.dinosaur);
+  }
+
+  function updateReplica(entry, state) {
+    receiveCar(entry.driver, state);
+    const [gate, laps, started] = state.progress;
+    entry.progress.nextGate = Math.min(gateCount - 1, Math.max(0, Math.trunc(gate)));
+    entry.progress.laps = Math.min(lapsPerRace, Math.max(0, Math.trunc(laps)));
+    entry.progress.started = Boolean(started);
+    if (!entry.finished && state.finish !== null) finishRace(entry, state.finish);
+  }
+
+  function sendRaceState(now) {
+    if (!onlineRound || now < nextSend) return;
+    nextSend = now + sendInterval;
+    const state = {
+      type: 'state', round: onlineRound.round, car: carState(entries[buggy.slot])
+    };
+    if (isHost()) {
+      state.bots = entries.map(entry => entry.driver.human ? null : carState(entry));
+      state.dinosaur = dinosaur.snapshot();
+    }
+    room.connection.send(state);
+  }
+
+  function recordDinoFootprint(position, yaw, front) {
+    if (onlineRound && !isHost()) return;
+    const print = [position.x, position.z, yaw, Number(front)];
+    footprintStamps.push(print);
+    if (isHost()) pendingFootprints.push(print);
+  }
+
+  function paintFootprints() {
+    let painted = 0;
+    for (const [x, z, yaw, front] of footprintStamps) {
+      if (!tireTracks.recordFootprint({ x, z }, yaw, Boolean(front))) break;
+      painted++;
+    }
+    if (painted) footprintStamps.splice(0, painted);
+  }
+
+  function sendFootprints() {
+    while (pendingFootprints.length) {
+      const prints = pendingFootprints.slice(0, footprintBatchSize);
+      if (!room.connection.send({ type: 'footprints', round: onlineRound.round, prints })) break;
+      pendingFootprints.splice(0, prints.length);
+    }
+  }
+
   function setPaused(value) {
+    if (onlineRound) return;
     paused = value;
     keyboard.clear();
     pointers.clear();
@@ -344,7 +567,7 @@ function start(renderer) {
       return;
     }
     if (ready) return;
-    if (buggy && event.code === 'Escape') {
+    if (buggy && !onlineRound && event.code === 'Escape') {
       event.preventDefault();
       if (!event.repeat) setPaused(!paused);
       return;
@@ -359,7 +582,7 @@ function start(renderer) {
     if (paused && (event.code === 'KeyW' || event.code === 'ArrowUp')) setPaused(false);
     keyboard.add(event.code);
     if (event.repeat) return;
-    if (event.code === 'KeyR') (playerEnabled ? showSetup : restartSeries)();
+    if (event.code === 'KeyR') resetOrLeave();
     if (event.code === 'KeyF') toggleFocus();
   });
   window.addEventListener('keyup', event => keyboard.delete(event.code));
@@ -390,6 +613,11 @@ function start(renderer) {
   birdCameraButton.addEventListener('click', toggleBirdCamera);
   spectateButton.addEventListener('click', watchNext);
   setup.addEventListener('submit', startPlayerRace);
+  joinCode.addEventListener('keydown', event => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    setup.requestSubmit(setup.querySelector('[value="join"]'));
+  });
   trackSelect.addEventListener('change', () => {
     const form = new FormData(setup);
     const next = new URL(location.href);
@@ -400,11 +628,18 @@ function start(renderer) {
     location.assign(next);
   });
   resumeButton.addEventListener('click', () => setPaused(false));
+  returnButton.addEventListener('click', () => showLobby());
   document.querySelector('#race-log').addEventListener('click', () => raceLog.download());
   resetButton.addEventListener('click', event => {
-    (playerEnabled ? showSetup : restartSeries)();
+    resetOrLeave();
     if (event.detail) event.currentTarget.blur();
   });
+
+  function resetOrLeave() {
+    if (room) leaveRoom();
+    else if (playerEnabled) showSetup();
+    else restartSeries();
+  }
 
   function resize() {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -419,7 +654,8 @@ function start(renderer) {
 
   function step(dt) {
     presentation.capture();
-    dinosaur.step(drivers, dt);
+    if (onlineRound && !isHost()) dinosaur.advanceRemote(dt);
+    else dinosaur.step(drivers, dt);
     if (!paused) checkpointBird?.step(dt);
     if (ready || paused || countdownRemaining > 0) {
       foliage.step([], dt);
@@ -453,6 +689,9 @@ function start(renderer) {
     let drifting = false;
     const playerRacing = buggy && !winner;
     const playerInAir = playerRacing && buggy.airborne;
+    if (onlineRound) {
+      for (const driver of drivers) if (!owns(driver)) advanceRemoteCar(driver, dt);
+    }
     if (playerRacing) updateRockRecovery(buggy, dt);
     const turn = playerRacing ? Number(held('KeyA', 'ArrowLeft')) - Number(held('KeyD', 'ArrowRight')) : 0;
     if (playerInAir) {
@@ -467,11 +706,16 @@ function start(renderer) {
       hitLargeRocks(buggy, rocks);
     }
     for (const { driver, finished } of entries) {
+      if (!owns(driver)) continue;
       if (finished) parking.step(driver, dt);
       else if (driver !== buggy) driveRival(driver, rocks, dt, drivers);
     }
     for (let i = 0; i < drivers.length; i++) {
-      for (let j = i + 1; j < drivers.length; j++) bumpCars(drivers[i], drivers[j]);
+      const moveA = owns(drivers[i]);
+      for (let j = i + 1; j < drivers.length; j++) {
+        const moveB = owns(drivers[j]);
+        if (moveA || moveB) bumpCars(drivers[i], drivers[j], moveA, moveB);
+      }
     }
     if (playerRacing) containBuggy(buggy.root.position, buggy.velocity, 1.65 * buggyScale);
     if (handling && buggy.dizzy === 0) {
@@ -491,7 +735,7 @@ function start(renderer) {
       spray.emit(buggy, 1, false, dt);
     }
     for (const entry of entries) {
-      if (entry.finished) continue;
+      if (entry.finished || !owns(entry.driver)) continue;
       const { driver, progress } = entry;
       const gate = progress.nextGate;
       const laps = progress.laps;
@@ -508,7 +752,8 @@ function start(renderer) {
         }
       }
       if (progress.laps >= lapsPerRace) {
-        finishRace(entry);
+        const finishTime = onlineRound ? Math.max(0, (Date.now() + room.clockOffset - onlineRound.at) / 1000) : undefined;
+        finishRace(entry, finishTime);
         if (!buggy) break;
       }
     }
@@ -545,6 +790,10 @@ function start(renderer) {
       step(physicsStep);
       accumulator -= physicsStep;
     }
+    sendRaceState(now);
+    dinosaur.render();
+    sendFootprints();
+    paintFootprints();
     tireTracks.flush();
     spray.upload();
     raceLog.save(now);
@@ -553,15 +802,8 @@ function start(renderer) {
     updateDizzyMarkers(now);
     const cameraTarget = watched();
     const cameraSpeedFactor = buggy ? speedFactor : 1;
-    const watchDino = (ready || paused) && dinosaur.visible;
     const watchBird = birdCamera && checkpointBird?.root.visible;
-    const blend = 1 - Math.exp(-4.3 * dt);
-    if (watchDino || !cameraTarget) {
-      aim.copy(dinosaur.position);
-    } else {
-      aim.copy(cameraTarget.root.position).addScaledVector(cameraTarget.velocity, .17 * cameraSpeedFactor);
-    }
-    follow.lerp(aim, blend);
+    if (watchBird || !buggy) chaseYaw = undefined;
     if (watchBird) {
       const { position, rotation } = checkpointBird.root;
       birdViewYaw ??= rotation.y;
@@ -571,10 +813,21 @@ function start(renderer) {
       aim.copy(position);
       aim.y += .44;
       camera.position.copy(aim).add(birdViewOffset);
+    } else if (buggy) {
+      const { position, rotation } = buggy.root;
+      chaseYaw ??= rotation.y;
+      chaseYaw += angleDelta(rotation.y, chaseYaw) * (1 - Math.exp(-chaseYawResponse * dt));
+      follow.copy(position);
+      camera.position.copy(chaseOffset).applyAxisAngle(up, chaseYaw).add(position);
+      aim.copy(position);
+      aim.y += cameraAimHeight;
     } else {
+      if (cameraTarget) aim.copy(cameraTarget.root.position).addScaledVector(cameraTarget.velocity, .17);
+      else aim.copy(dinosaur.position);
+      follow.lerp(aim, 1 - Math.exp(-4.3 * dt));
       camera.position.copy(follow).add(cameraOffset);
       aim.copy(follow);
-      aim.y = 1.85;
+      aim.y = cameraAimHeight;
     }
     camera.lookAt(aim);
     const lightingTarget = watchBird ? checkpointBird.root.position : follow;
@@ -594,14 +847,24 @@ function start(renderer) {
       if (cells[2].textContent !== laps) cells[2].textContent = laps;
     }
     try {
-      dinosaur.render();
       focus.draw(scene, blur && !watchBird);
     } finally {
       presentation.restore();
     }
   }
 
-  if (playerEnabled) showSetup();
+  if (playerEnabled) {
+    showSetup();
+    racerName.value = sessionStorage.getItem('stone-age-racer-name') ?? '';
+    const code = normalizeRoomCode(options.get('join'));
+    if (code) {
+      const cleaned = new URL(location.href);
+      cleaned.searchParams.delete('join');
+      history.replaceState(null, '', cleaned);
+      joinCode.value = code;
+      joinRoom('join', new FormData(setup).get('vehicle'), code, racerName.value);
+    }
+  }
   else {
     setGrid(null, 3);
     racePanel.hidden = false;

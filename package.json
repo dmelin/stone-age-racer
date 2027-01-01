@@ -6,10 +6,13 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
-    "preview": "vite preview --host 127.0.0.1"
+    "preview": "vite preview --host 127.0.0.1",
+    "start": "node server/index.js",
+    "host": "vite build && node server/index.js --lan"
   },
   "dependencies": {
-    "three": "0.183.2"
+    "three": "0.183.2",
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "vite": "7.3.1"

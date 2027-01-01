@@ -9,6 +9,8 @@ import { vehicleInverseMass, vehicleTopSpeed, vehicleTypes } from './vehicle-typ
 
 const inverseYawInertia = 2.8;
 const dizzyThreshold = 5.4;
+const wheelReturnDuration = .32;
+const rearWheelReturnDelay = .045;
 
 const playerForward = new T.Vector3();
 const playerRight = new T.Vector3();
@@ -82,17 +84,21 @@ export function makeDriver(scene, number, scale, colors, type = vehicleTypes.sta
     rollRate: 0,
     dizzy: 0,
     wheelFall: 0,
+    wheelReturnTime: 0,
     rockCooldown: 0,
     lastStunRock: null,
     lastLoggedRock: null,
     rockLogDelay: 0,
+    rockStallOrigin: new T.Vector3(),
+    rockStallTime: 0,
+    rockContactGrace: 0,
     wheels: car.wheels.map(wheel => {
       const falling = new T.Group();
       wheel.steer.add(falling);
       falling.add(wheel.spin);
       return {
         ...wheel, baseHeight: wheel.steer.position.y, lift: 0, springSpeed: 0, contact: null,
-        compression: 0, compressionSpeed: 0, touchdownIn: -1, touchdownKick: 0,
+        compression: 0, compressionSpeed: 0, touchdownIn: -1, touchdownKick: 0, touchdownImpact: null,
         falling
       };
     })
@@ -116,11 +122,12 @@ export function resetDriver(driver) {
   driver.rideAcceleration.set(0, 0, 0);
   driver.heaveRate = driver.pitchRate = driver.rollRate = 0;
   driver.dizzy = 0;
-  updateCrashWheels(driver, 0);
+  driver.wheelFall = driver.wheelReturnTime = 0;
   driver.rockCooldown = 0;
   driver.lastStunRock = null;
   driver.lastLoggedRock = null;
   driver.rockLogDelay = 0;
+  driver.rockStallTime = driver.rockContactGrace = 0;
   driver.root.position.y = 0;
   driver.body.position.y = 0;
   driver.body.rotation.set(0, 0, 0);
@@ -129,24 +136,42 @@ export function resetDriver(driver) {
     wheel.springSpeed = 0;
     wheel.compression = wheel.compressionSpeed = wheel.touchdownKick = 0;
     wheel.touchdownIn = -1;
+    wheel.touchdownImpact = null;
     wheel.contact = null;
     wheel.steer.position.y = wheel.baseHeight;
     wheel.spin.rotation.x = 0;
     wheel.steer.rotation.y = 0;
+    wheel.falling.position.set(0, 0, 0);
+    wheel.falling.rotation.z = 0;
   }
 }
 
 export function updateCrashWheels(driver, dt) {
-  driver.wheelFall = driver.dizzy > 0 ? Math.min(1, driver.wheelFall + dt / .25) : 0;
+  if (driver.dizzy > 0) {
+    driver.wheelFall = Math.min(1, driver.wheelFall + dt / .25);
+    driver.wheelReturnTime = 0;
+  } else if (driver.wheelFall > 0) {
+    driver.wheelReturnTime += dt;
+    if (driver.wheelReturnTime >= wheelReturnDuration + rearWheelReturnDelay) {
+      driver.wheelFall = driver.wheelReturnTime = 0;
+    }
+  }
   const fall = T.MathUtils.smoothstep(driver.wheelFall, 0, 1);
   for (const wheel of driver.wheels) {
     const side = Math.sign(wheel.steer.position.x);
+    const delay = wheel.front ? 0 : rearWheelReturnDelay;
+    const progress = T.MathUtils.clamp((driver.wheelReturnTime - delay) / wheelReturnDuration, 0, 1);
+    // Lift and turn the tire upright, then close the last stretch with a fast push onto the axle.
+    const reach = 1 - .63 * T.MathUtils.smoothstep(progress, .08, .74)
+      - .37 * T.MathUtils.smoothstep(progress, .74, 1);
+    const lift = .62 * Math.sin(Math.PI * progress) * (1 - T.MathUtils.smoothstep(progress, .68, 1));
+    const tilt = 1 - T.MathUtils.smoothstep(progress, .04, .76);
     wheel.falling.position.set(
-      side * fall * (wheel.front ? .85 : 1.08),
-      (wheel.width * .5 - wheel.radius) * fall + Math.sin(Math.PI * fall) * .19,
-      fall * (wheel.front ? -.18 : .23)
+      side * fall * reach * (wheel.front ? .85 : 1.08),
+      ((wheel.width * .5 - wheel.radius) * fall + Math.sin(Math.PI * fall) * .19) * reach + fall * lift,
+      fall * reach * (wheel.front ? -.18 : .23)
     );
-    wheel.falling.rotation.z = -side * fall * Math.PI / 2;
+    wheel.falling.rotation.z = -side * fall * tilt * Math.PI / 2;
   }
 }
 
@@ -177,7 +202,7 @@ export function coastAirborne(driver, rocks, dt, turn = 0) {
   if (driver.dizzy > 0) tickDizzy(driver, dt);
 }
 
-export function rideOverRocks(driver, rocks, dt, pitch, roll) {
+export function rideOverRocks(driver, rocks, dt, pitch, roll, { allowLaunch = true } = {}) {
   let heave = 0, pitchLift = 0, rollLift = 0;
   let roadHeight = 0, roadPitch = 0, roadRoll = 0;
   let compression = 0, compressionPitch = 0, compressionRoll = 0;
@@ -231,7 +256,7 @@ export function rideOverRocks(driver, rocks, dt, pitch, roll) {
   if (!grounded && !driver.landingQueued && verticalSpeed < -1.15 && freeHeight <= firstTouchHeight + .006) {
     queueTouchdown(driver, firstTouchHeight, -verticalSpeed);
   }
-  if (clearance > (grounded ? .0008 : 0)) {
+  if ((!grounded || allowLaunch) && clearance > (grounded ? .0008 : 0)) {
     position.y = freeHeight;
     driver.hopSpeed = verticalSpeed;
     driver.airborne = true;
@@ -257,7 +282,7 @@ export function rideOverRocks(driver, rocks, dt, pitch, roll) {
   driver.roadSupport = roadHeight;
   if (!driver.airborne && driver.lastJumpBump && !roadBumpAt(position.x, position.z)) driver.lastJumpBump = null;
   for (const wheel of driver.wheels) {
-    stepTouchdownSpring(wheel, dt);
+    stepTouchdownSpring(driver, wheel, dt);
     const rise = driver.airborne
       ? Math.max(wheel.airTilt, (wheel.surfaceHeight - position.y) / driver.scale)
       : (wheel.surfaceHeight - roadHeight) / driver.scale;
@@ -279,19 +304,24 @@ export function rideOverRocks(driver, rocks, dt, pitch, roll) {
 function queueTouchdown(driver, firstHeight, downwardSpeed) {
   driver.landingQueued = true;
   const load = Math.min(7.6, downwardSpeed * .88 / driver.scale);
+  const { x, z } = driver.velocity;
+  const impact = { x, z, downwardSpeed };
   for (const wheel of driver.wheels) {
     const delay = Math.min(.13, (firstHeight - wheel.touchHeight) / downwardSpeed);
     wheel.touchdownIn = delay;
     wheel.touchdownKick = load * (1 - 2.8 * delay);
+    wheel.touchdownImpact = impact;
   }
 }
 
-function stepTouchdownSpring(wheel, dt) {
+function stepTouchdownSpring(driver, wheel, dt) {
   if (wheel.touchdownIn >= 0) {
     wheel.touchdownIn -= dt;
     if (wheel.touchdownIn <= 0) {
       wheel.compressionSpeed += wheel.touchdownKick;
       wheel.touchdownIn = -1;
+      driver.onWheelTouchdown?.(wheel, wheel.touchdownImpact);
+      wheel.touchdownImpact = null;
     }
   }
   // The shock returns through its neutral position once before damping out.
@@ -718,7 +748,8 @@ export function driveRival(rival, rocks, dt, drivers = []) {
   next.y = rival.root.position.y;
   rival.velocity.subVectors(next, rival.root.position).multiplyScalar(1 / dt);
   rival.root.position.copy(next);
-  hitLargeRocks(rival, rocks);
+  const touchingRock = hitLargeRocks(rival, rocks);
+  checkRockStall(rival, touchingRock, dt);
   const steering = T.MathUtils.clamp(bendAngle + rival.laneAngle - rival.drift * .76, -.50, .50);
   for (const wheel of rival.wheels) {
     wheel.spin.rotation.x -= pace * dt / (wheel.radius * rival.scale);
@@ -760,6 +791,24 @@ function recoverRivalLanding(rival) {
   rival.scanIn = 0;
 }
 
+export function takeOverRival(rival, laps) {
+  const { position, rotation } = rival.root;
+  const forwardX = -Math.sin(rotation.y), forwardZ = -Math.cos(rotation.y);
+  let best = Infinity;
+  for (let meter = 0; meter < trackLength; meter += .7) {
+    trackPosition(meter, 0, probe);
+    trackPosition(meter + .45, 0, ahead).sub(probe).normalize();
+    const cost = (position.x - probe.x) ** 2 + (position.z - probe.z) ** 2
+      + 4 * (1 - forwardX * ahead.x - forwardZ * ahead.z);
+    if (cost >= best) continue;
+    best = cost;
+    rival.distance = meter;
+  }
+  rival.routeLap = laps;
+  rival.autopilot = true;
+  recoverRivalLanding(rival);
+}
+
 function backOut(rival, rocks, dt) {
   rival.reverseFor = Math.max(0, rival.reverseFor - dt);
   rival.reverseSpeed = T.MathUtils.damp(rival.reverseSpeed, 2.8, 8, dt);
@@ -794,6 +843,32 @@ function backOut(rival, rocks, dt) {
     rival.escapeRemaining = 9;
     rival.trafficPass = Boolean(blocker);
   }
+}
+
+function startRockBackOut(rival) {
+  rival.reverseFor = 1.25;
+  rival.reverseSpeed = 0;
+  rival.blockedContacts = 0;
+  rival.rockStallTime = rival.rockContactGrace = 0;
+  const { x, z } = rival.root.position;
+  rival.report?.('back-out', { x: +x.toFixed(2), z: +z.toFixed(2) });
+}
+
+function checkRockStall(rival, touchingRock, dt) {
+  rival.rockContactGrace = touchingRock ? .35 : Math.max(0, rival.rockContactGrace - dt);
+  if (rival.rockContactGrace === 0 || rival.reverseFor > 0 || rival.dizzy > 0) {
+    rival.rockStallTime = rival.rockContactGrace = 0;
+    return;
+  }
+  const { x, z } = rival.root.position;
+  const origin = rival.rockStallOrigin;
+  // Measure the car after collision separation; its route can advance while it is pinned.
+  if (rival.rockStallTime === 0 || (x - origin.x) ** 2 + (z - origin.z) ** 2 > 1) {
+    origin.set(x, 0, z);
+    rival.rockStallTime = 0;
+  }
+  rival.rockStallTime += dt;
+  if (rival.rockStallTime >= 1.4) startRockBackOut(rival);
 }
 
 function clearForNudge(rival, rocks, forward) {
@@ -946,7 +1021,7 @@ export function updateRockRecovery(driver, dt) {
 }
 
 // Two overlapping circles approximate the longer nose-to-tail footprint.
-export function bumpCars(a, b) {
+export function bumpCars(a, b, moveA = true, moveB = true) {
   const pa = a.root.position, pb = b.root.position;
   const diameter = a.bumperRadius + b.bumperRadius;
   if (pa.distanceToSquared(pb) > (diameter + a.bumperOffset + b.bumperOffset) ** 2 || Math.abs(pa.y - pb.y) > .55) return;
@@ -977,8 +1052,8 @@ export function bumpCars(a, b) {
   const approachB = b.velocity.dot(normal);
   const closing = approachA - approachB + a.yawRate * leverA - b.yawRate * leverB;
   const penetration = (diameter - distance) / (a.inverseMass + b.inverseMass);
-  separate(a, normal, penetration * a.inverseMass);
-  separate(b, normal, -penetration * b.inverseMass);
+  if (moveA) separate(a, normal, penetration * a.inverseMass);
+  if (moveB) separate(b, normal, -penetration * b.inverseMass);
   if (closing >= 0) return;
 
   const pushA = Math.max(0, -approachA);
@@ -991,8 +1066,8 @@ export function bumpCars(a, b) {
   const effectiveMass = responseA * (1 + inverseYawInertia * leverA ** 2)
     + responseB * (1 + inverseYawInertia * leverB ** 2);
   const impulse = Math.min(12, -closing * 1.05 / effectiveMass);
-  applyImpact(a, normal, impulse * responseA, leverA);
-  applyImpact(b, normal, -impulse * responseB, leverB);
+  if (moveA) applyImpact(a, normal, impulse * responseA, leverA);
+  if (moveB) applyImpact(b, normal, -impulse * responseB, leverB);
 }
 
 export function hitLargeRocks(driver, rocks) {
@@ -1017,13 +1092,13 @@ export function hitLargeRocks(driver, rocks) {
       else normal.set(-side * Math.sin(yaw), 0, -side * Math.cos(yaw));
     }
   }
-  if (!hitSide) return;
+  if (!hitSide) return false;
   armA.set(hitSide * ax - normal.x * bumperRadius, 0, hitSide * az - normal.z * bumperRadius);
   const lever = turnArm(armA, normal);
   const inward = Math.max(0, (hitRock.motion?.velocity.dot(normal) ?? 0) - driver.velocity.dot(normal));
   const impact = Math.max(inward, inward - driver.yawRate * lever);
   separate(driver, normal, penetration);
-  if (impact <= .08) return;
+  if (impact <= .08) return true;
   const loss = strikeBoulder(hitRock, normal, driver.inverseMass, inward);
   const retainedImpact = inward > .08 ? impact * Math.min(1, loss / inward) : impact;
   driver.velocity.addScaledVector(normal, loss).multiplyScalar(.69);
@@ -1053,10 +1128,8 @@ export function hitLargeRocks(driver, rocks) {
     driver.speed = Math.min(driver.speed, driver.velocity.length());
     driver.scanIn = 0;
     if (driver.reverseFor === 0 && inward > .32 && ++driver.blockedContacts >= 4) {
-      driver.reverseFor = 1.25;
-      driver.reverseSpeed = 0;
-      driver.blockedContacts = 0;
-      driver.report?.('back-out', { x: +position.x.toFixed(2), z: +position.z.toFixed(2) });
+      startRockBackOut(driver);
     }
   }
+  return true;
 }

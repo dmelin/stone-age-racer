@@ -71,6 +71,7 @@ h1 span { color: #ffaf52; }
 }
 .button:hover, .touch button:active { background: #533721; }
 .button[hidden], .spectating .hints, .spectating .touch { display: none; }
+.online-race .pause-hint { display: none; }
 .race-panel { display: grid; justify-items: end; gap: 8px; }
 .race-panel[hidden], .race-setup[hidden], .in-setup .dashboard, .in-setup .touch { display: none; }
 .race-setup {
@@ -115,6 +116,17 @@ h1 span { color: #ffaf52; }
 }
 .race-setup .start-button { justify-content: center; background: #ecaa62; color: #25170d; font-size: 14px; }
 .race-setup .start-button:hover { background: #ffc480; }
+.room-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; }
+.room-controls label, #room-error { grid-column: 1 / -1; }
+.room-controls label, #room-lobby label { font-size: 13px; font-weight: 800; }
+.room-controls input, #room-code, #room-link {
+  min-width: 0; width: 100%; padding: 8px; border: 1px solid #8a6345; border-radius: 4px;
+  background: #281a10; color: #fff0da; font: inherit;
+}
+#room-share:not([hidden]) { display: flex; gap: 6px; }
+#room-players { margin: 0; padding-left: 1.6em; font-size: 13px; }
+#room-players li { margin-block: 4px; }
+#lobby-status, #room-error, #copy-status { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 .standings {
   border: 1px solid #fff3da48;
   border-radius: 6px;
@@ -166,6 +178,10 @@ kbd { font: 700 10px system-ui, sans-serif; display: inline-block; text-align: c
 .touch { display: none; }
 #status { top: 50%; left: 50%; width: max-content; max-width: 85vw; transform: translate(-50%, -50%); background: #282118e8; padding: 14px 18px; border-radius: 6px; margin: 0; }
 @media (max-width: 650px) {
+  .in-setup h1 { font-size: clamp(29px, 7.5vw, 41px); }
+  .race-setup { width: min(335px, 54vw); }
+  .room-controls { grid-template-columns: minmax(0, 1fr); }
+  .room-controls .button { justify-content: center; }
   .hints { gap: 5px; font-size: 10px; }
   .hints span { white-space: normal; text-align: center; }
   kbd { min-width: 16px; padding: 2px; }

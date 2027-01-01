@@ -11,7 +11,7 @@ export function makeDizzyMarkers(scene, drivers) {
   }));
   const swirl = new T.TubeGeometry(curve, 36, .033, 6, false);
   const light = new T.OctahedronGeometry(.075);
-  const markers = drivers.map(driver => {
+  function makeMarker(driver) {
     const group = new T.Group();
     group.add(new T.Mesh(swirl, yellow));
     const star = new T.Mesh(light, cream);
@@ -24,9 +24,10 @@ export function makeDizzyMarkers(scene, drivers) {
     group.visible = false;
     scene.add(group);
     return { driver, group };
-  });
+  }
+  const markers = drivers.map(makeMarker);
 
-  return function updateDizzyMarkers(time) {
+  function updateDizzyMarkers(time) {
     for (const { driver, group } of markers) {
       group.visible = driver.root.visible && driver.dizzy > 0;
       if (!group.visible) continue;
@@ -35,5 +36,7 @@ export function makeDizzyMarkers(scene, drivers) {
       group.rotation.y = time * .009;
       group.rotation.z = .16;
     }
-  };
+  }
+  updateDizzyMarkers.add = driver => markers.push(makeMarker(driver));
+  return updateDizzyMarkers;
 }

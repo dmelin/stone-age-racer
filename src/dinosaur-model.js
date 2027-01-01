@@ -156,10 +156,10 @@ function decorate(chestSkin, head) {
   } };
 }
 
-export function makeDinosaurModel(scene) {
+export function makeDinosaurModel(scene, footprint) {
   const root = new T.Group();
   scene.add(root);
-  const rig = makeDinosaurRig(root, { neckPoints: upright, tailPoints: restingTail, skull, decorate });
+  const rig = makeDinosaurRig(root, { neckPoints: upright, tailPoints: restingTail, skull, decorate, footprint });
   const { head, jaw, eyes, tag, setCollar } = rig.animation;
   return {
     root,

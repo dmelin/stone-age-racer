@@ -38,9 +38,32 @@
             <option value="5">5</option>
           </select>
         </label>
-        <button class="button start-button" type="submit">Start race</button>
+        <button class="button start-button" type="submit" value="solo">Start solo race</button>
+        <div class="room-controls">
+          <label for="racer-name">Racer name</label>
+          <input id="racer-name" name="racer" maxlength="16" autocomplete="nickname" placeholder="Racer">
+          <button class="button" type="submit" value="host">Host room</button>
+          <label for="join-code">Room code</label>
+          <input id="join-code" name="room" maxlength="19" autocomplete="off" spellcheck="false">
+          <button class="button" type="submit" value="join">Join room</button>
+          <p id="room-error" role="status" hidden></p>
+        </div>
       </form>
+      <section id="room-lobby" class="race-setup" aria-label="Race lobby" hidden>
+        <label id="room-invite" for="room-code" hidden>Room code</label>
+        <div id="room-share" hidden>
+          <input id="room-code" readonly>
+          <button id="copy-code" class="button" type="button">Copy link</button>
+        </div>
+        <input id="room-link" aria-label="Room invite link" readonly hidden>
+        <p id="copy-status" role="status" hidden></p>
+        <p id="lobby-status" role="status"></p>
+        <ol id="room-players" aria-label="Starting grid"></ol>
+        <button id="room-start" class="button start-button" type="button" hidden>Start race</button>
+        <button id="room-leave" class="button" type="button">Leave room</button>
+      </section>
       <div id="race-panel" class="race-panel" hidden>
+        <button id="return-to-lobby" class="button" type="button" hidden>Return to lobby</button>
         <button id="resume-race" class="button" type="button" hidden>Resume race</button>
         <button id="bird-camera" class="button" type="button" aria-pressed="false" title="Toggle bird camera (B)" hidden>Bird camera</button>
         <button id="spectate" class="button" type="button" title="Watch next car (C)">Watching 18 · Standard</button>
@@ -65,7 +88,7 @@
       <div class="hints" aria-label="Keyboard controls">
         <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> Drive</span>
         <span><kbd>Space</kbd> Drift</span>
-        <span><kbd>Esc</kbd> Pause</span>
+        <span class="pause-hint"><kbd>Esc</kbd> Pause</span>
       </div>
       <button id="reset" class="button" type="button" title="Return to race setup (R)"><span aria-hidden="true">↺</span> <span id="reset-label">Race setup</span> <kbd>R</kbd></button>
     </footer>

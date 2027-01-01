@@ -65,7 +65,8 @@ export function makeWheelSpray(scene, drivers) {
   points.renderOrder = 2;
   scene.add(points);
 
-  const emitters = new Map(drivers.map(driver => [driver, driver.wheels.map(wheel => ({ wheel, dust: 0, gravel: 0 }))]));
+  const makeEmitters = driver => driver.wheels.map(wheel => ({ wheel, dust: 0, gravel: 0 }));
+  const emitters = new Map();
   const pool = Array.from({ length: capacity }, () => ({ life: 0 }));
   const contact = new T.Vector3();
   const color = new T.Color();
@@ -100,7 +101,37 @@ export function makeWheelSpray(scene, drivers) {
     return particle;
   }
 
+  function add(driver) {
+    emitters.set(driver, makeEmitters(driver));
+    driver.onWheelTouchdown = (wheel, { x, z, downwardSpeed }) => {
+      const speed = Math.hypot(x, z);
+      const strength = T.MathUtils.clamp((speed * .6 + downwardSpeed * 1.65) / 14, .12, 1);
+      wheel.steer.getWorldPosition(contact);
+      const surfaceY = roadHeightAt(contact.x, contact.z);
+      const dirt = isOnTrack(contact.x, contact.z);
+      const radius = wheel.radius * driver.scale;
+      const side = Math.sign(wheel.steer.position.x);
+      const yaw = driver.root.rotation.y;
+      const angle = Math.atan2(-z + side * -Math.sin(yaw) * 3, -x + side * Math.cos(yaw) * 3);
+      const dustCount = Math.round(2 + 5 * strength);
+      const gravelCount = Math.round(3 * strength);
+      for (let i = 0; i < dustCount + gravelCount; i++) {
+        const heading = angle + (random() - .5) * 2.4;
+        const gravel = i >= dustCount;
+        const particle = spawn(radius, 3 + strength * 9, Math.cos(heading), Math.sin(heading), dirt, gravel, surfaceY);
+        if (!gravel) {
+          particle.alpha = .33 + .32 * strength;
+          particle.size *= 1 + .6 * strength;
+          particle.dy += .2 + .55 * strength;
+        }
+      }
+    };
+  }
+
+  for (const driver of drivers) add(driver);
+
   return {
+    add,
     launchDust(origin, yaw) {
       for (let i = 0; i < 13; i++) {
         const angle = yaw + i * Math.PI * 2 / 13 + (random() - .5) * .28;

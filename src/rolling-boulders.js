@@ -14,7 +14,7 @@ export function strikeBoulder(rock, outward, carInverseMass, closingSpeed) {
   return impulse * carInverseMass;
 }
 
-export function makeRollingBoulders(mesh, rocks) {
+export function makeRollingBoulders(mesh, rocks, recordTrail) {
   const active = new Set();
   const bodies = [];
   const matrix = new T.Matrix4(), rotation = new T.Quaternion(), delta = new T.Quaternion();
@@ -119,6 +119,7 @@ export function makeRollingBoulders(mesh, rocks) {
           axis.crossVectors(up, travel).normalize();
           rotation.setFromAxisAngle(axis, distance / rock.radius);
           body.roll.premultiply(rotation).normalize();
+          recordTrail?.(rock, position.x, position.z);
           rock.x = position.x;
           rock.z = position.z;
           updateInstance(body);

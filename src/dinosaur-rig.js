@@ -3,6 +3,7 @@ import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
 import { randomFrom } from './buggy.js';
 import { dinosaurSkin } from './dinosaur-skin.js';
 import { bindSkinnedSurface, makeSpineCurve } from './dinosaur-surface.js';
+import { roadHeightAt } from './road-bumps.js';
 
 const v = (x, y, z) => new T.Vector3(x, y, z);
 const hide = new T.Color(0x548f83);
@@ -29,7 +30,7 @@ const fins = [
   [.32, .36, .24], [.65, .29, .21], [.94, .22, .18], [1.18, .16, .15]
 ].map(([z, height, length]) => ({ z, y: backCrown(z) - .105, height, length }));
 
-export function makeDinosaurRig(parent, { neckPoints, tailPoints, skull, decorate }) {
+export function makeDinosaurRig(parent, { neckPoints, tailPoints, skull, decorate, footprint }) {
   const torso = new T.Bone();
   const chest = new T.Bone(), pelvis = new T.Bone();
   chest.position.set(0, 1.53, -.55);
@@ -240,6 +241,7 @@ export function makeDinosaurRig(parent, { neckPoints, tailPoints, skull, decorat
   const direction = new T.Vector3(), pole = new T.Vector3(), upper = new T.Vector3(), lowerLeg = new T.Vector3();
   const down = v(0, -1, 0), up = v(0, 1, 0);
   const inverse = new T.Quaternion(), heading = new T.Quaternion();
+  const groundFoot = point => { point.y = .18 + roadHeightAt(point.x, point.z); };
   let lastTime = -1;
   return { neck, tail, animation, pose(time, stride, walk, feed, turn) {
     const reset = time < lastTime || lastTime < 0;
@@ -280,19 +282,22 @@ export function makeDinosaurRig(parent, { neckPoints, tailPoints, skull, decorat
       }
       if (reset) {
         parent.localToWorld(leg.planted.set(x, .18, z));
+        groundFoot(leg.planted);
         leg.next.copy(leg.planted);
         leg.contactYaw = leg.nextYaw = parent.rotation.y;
         leg.settleAt = null;
       }
       if (stance && !leg.stance && !reset) {
         leg.planted.copy(activeStance ? leg.next : leg.lastTarget);
-        leg.planted.y = .18;
+        groundFoot(leg.planted);
         leg.contactYaw = leg.nextYaw;
+        footprint?.(leg.planted, leg.contactYaw, front);
       }
       if (stance) {
         target.copy(leg.planted);
         if (walk < .085 && !reset) {
           parent.localToWorld(settleTarget.set(x, .18, z));
+          groundFoot(settleTarget);
           if (leg.settleAt == null && leg.planted.distanceTo(settleTarget) > .27) leg.settleAt = time;
           if (leg.settleAt != null) {
             const settle = Math.min(1, (time - leg.settleAt) / .31);
@@ -301,6 +306,7 @@ export function makeDinosaurRig(parent, { neckPoints, tailPoints, skull, decorat
             if (settle === 1) {
               leg.planted.copy(target);
               leg.settleAt = null;
+              footprint?.(leg.planted, leg.contactYaw, front);
             }
           }
         } else leg.settleAt = null;
@@ -312,7 +318,9 @@ export function makeDinosaurRig(parent, { neckPoints, tailPoints, skull, decorat
         leg.nextYaw = parent.rotation.y + yawLead;
         leg.next.set(x, .18, z).applyAxisAngle(up, leg.nextYaw).add(parent.position)
           .addScaledVector(velocity, remaining + .23);
+        groundFoot(leg.next);
         target.copy(leg.planted).lerp(leg.next, swing);
+        target.y = Math.max(target.y, .18 + roadHeightAt(target.x, target.z));
         target.y += .17 * walk * Math.sin(Math.PI * progress) ** 2;
       }
       leg.stance = stance;

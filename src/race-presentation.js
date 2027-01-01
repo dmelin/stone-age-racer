@@ -5,14 +5,16 @@ export function angleDelta(target, current) {
 }
 
 export function makeRacePresentation(drivers) {
-  const poses = drivers.map(driver => ({
+  const makePose = driver => ({
     driver,
     previous: new T.Vector3(),
     physical: new T.Vector3(),
     previousYaw: 0,
     physicalYaw: 0
-  }));
+  });
+  const poses = drivers.map(makePose);
   return {
+    add(driver) { poses.push(makePose(driver)); },
     capture() {
       for (const pose of poses) {
         const { root, contactOffset } = pose.driver;
