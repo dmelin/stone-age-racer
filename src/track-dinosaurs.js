@@ -9,7 +9,7 @@ const dinosaurCount = Math.floor(trackLength / 150);
 const passingClearance = 3.1;
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-export function makeTrackDinosaurs(scene, habitat, forage, rocks, footprint) {
+export function makeTrackDinosaurs(scene, habitat, forage, rocks, footprint, textureLoader) {
   const slots = Array.from({ length: dinosaurCount }, (_, index) => {
     const anchor = trackPosition(index * trackLength / dinosaurCount, 0, new Vector3());
     const candidates = [...habitat.nodes].sort((a, b) => distance(a, anchor) - distance(b, anchor));
@@ -46,7 +46,7 @@ export function makeTrackDinosaurs(scene, habitat, forage, rocks, footprint) {
           if (along <= 0) return true;
           const t = MathUtils.clamp(along / (dx * dx + dz * dz), 0, 1);
           return (x - dx * t) ** 2 + (z - dz * t) ** 2 >= passingClearance ** 2;
-        }));
+        }), textureLoader);
         dinosaurs[index] = slot.dinosaur;
         rocks.push(...slot.dinosaur.colliders);
       }

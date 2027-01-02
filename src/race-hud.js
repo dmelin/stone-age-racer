@@ -1,4 +1,3 @@
-import { Vector3 } from 'three';
 import { averageLapTime, rankRacers } from './checkpoints.js';
 import { mapTrackPosition, trackOutline } from './track-map.js';
 
@@ -41,8 +40,6 @@ export function makeRaceHud() {
   const cars = get('race-minimap-cars');
   const wildlife = get('race-minimap-dinosaurs');
   get('race-minimap-track').setAttribute('d', trackOutline);
-  const drift = get('drift-indicator');
-  const driftPoint = new Vector3();
   let nextUpdate = 0;
   let rows = new Map();
   let dinosaurMarkers = [];
@@ -83,7 +80,6 @@ export function makeRaceHud() {
     },
     hide() {
       overlay.hidden = true;
-      drift.hidden = true;
     },
     update(now, watched) {
       for (const [entry, { marker }] of rows) {
@@ -126,21 +122,6 @@ export function makeRaceHud() {
             : 'Next arch ' + arch;
         }
       });
-    },
-    showDrift(driver, camera, active) {
-      drift.hidden = !active;
-      if (!active) return;
-      camera.updateMatrixWorld();
-      driftPoint.copy(driver.root.position);
-      driftPoint.y += 1.45;
-      driftPoint.project(camera);
-      if (Math.abs(driftPoint.x) > 1 || Math.abs(driftPoint.y) > 1 || Math.abs(driftPoint.z) > 1) {
-        drift.hidden = true;
-        return;
-      }
-      const x = (driftPoint.x + 1) * innerWidth / 2;
-      const y = (1 - driftPoint.y) * innerHeight / 2;
-      drift.style.transform = 'translate(' + x + 'px, ' + y + 'px) translate(-50%, -100%)';
     }
   };
 }

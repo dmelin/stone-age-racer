@@ -6,9 +6,10 @@ const material = (color, options = {}) => new T.MeshStandardMaterial({ color, ro
 const wood = material(0x754322);
 const endgrain = material(0xb27943);
 const grain = material(0x57321e);
+const lightGrain = material(0xaf7847);
 const bone = material(0xe4cda0);
 const rope = material(0xc29d60);
-const stone = material(0x93958c, { flatShading: true });
+const stone = material(0x929da2, { flatShading: true });
 const dark = material(0x37302a);
 const leather = material(0x634028);
 const iron = material(0x555752, { metalness: .28 });
@@ -16,6 +17,8 @@ const amberWood = material(0x9a5d35);
 const ember = material(0xffc167, { emissive: 0xff8528, emissiveIntensity: 1.65 });
 const up = new T.Vector3(0, 1, 0);
 const v = (x, y, z) => new T.Vector3(x, y, z);
+
+export const canopyColors = Object.freeze({ standard: '#a7ff00', speedster: '#00e5ff', heavy: '#ff5a00' });
 
 export function randomFrom(seed) {
   return () => {
@@ -109,50 +112,13 @@ function faceTexture(draw, size = 256) {
   return texture;
 }
 
-function racingPaint(number, flames = false) {
-  return faceTexture((ctx, size) => {
-    ctx.fillStyle = '#dbbd71';
-    ctx.fillRect(size * .37, 0, size * .26, size);
-    ctx.fillStyle = '#ad4430';
-    ctx.fillRect(size * .41, 0, size * .18, size);
-    if (flames) {
-      for (const sign of [-1, 1]) {
-        ctx.save();
-        ctx.translate(size * .5, 0);
-        ctx.scale(sign, 1);
-        ctx.fillStyle = '#cd4f28';
-        ctx.strokeStyle = '#efad48';
-        ctx.lineWidth = 5;
-        ctx.beginPath();
-        ctx.moveTo(36, 20);
-        ctx.bezierCurveTo(52, 16, 86, 51, 100, 103);
-        ctx.bezierCurveTo(82, 91, 80, 131, 109, 165);
-        ctx.bezierCurveTo(70, 151, 87, 199, 61, 235);
-        ctx.bezierCurveTo(71, 179, 44, 161, 52, 125);
-        ctx.bezierCurveTo(58, 88, 52, 54, 36, 20);
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = '950 146px system-ui';
-    ctx.strokeStyle = '#f2cd7a';
-    ctx.lineWidth = 12;
-    ctx.lineJoin = 'round';
-    ctx.strokeText(number, size * .5, size * .52);
-    ctx.fillText(number, size * .5, size * .52);
-  });
-}
-
-function canopy(parent, colors, { width = 1.95, depth = 1.68, y: height = 2.44, z: center = .17, striped = false } = {}) {
+function hoodHideTexture() {
   const random = randomFrom(23);
-  const texture = faceTexture((ctx, size) => {
+  return faceTexture((ctx, size) => {
     const dye = ctx.createLinearGradient(0, 0, size, size);
-    dye.addColorStop(0, '#eeeeee');
+    dye.addColorStop(0, '#f5f5f5');
     dye.addColorStop(.55, '#ffffff');
-    dye.addColorStop(1, '#e0e0e0');
+    dye.addColorStop(1, '#ededed');
     ctx.fillStyle = dye;
     ctx.fillRect(0, 0, size, size);
     const stain = (radius, color) => {
@@ -165,64 +131,144 @@ function canopy(parent, colors, { width = 1.95, depth = 1.68, y: height = 2.44, 
       }
       ctx.fill();
     };
-    if (striped) {
-      ctx.fillStyle = '#898989';
-      for (let y = 11; y < size; y += 27) {
-        for (const sign of [-1, 1]) {
-          ctx.save();
-          ctx.translate(sign > 0 ? 0 : size, y + random() * 12);
-          ctx.scale(sign, 1);
-          ctx.beginPath();
-          ctx.moveTo(0, -6);
-          ctx.bezierCurveTo(34, 5, 57, -1, 100 + random() * 23, 12);
-          ctx.bezierCurveTo(61, 14, 21, 21, 0, 7);
-          ctx.fill();
-          ctx.restore();
-        }
-      }
-    } else for (let y = 16; y < size; y += 37) {
+    for (let y = 11; y < size - 12; y += 34) {
       for (let x = 12; x < size; x += 35) {
         ctx.save();
         ctx.translate(x + random() * 18, y + random() * 17);
         ctx.rotate(random() * 6.28);
-        const radius = 7 + random() * 8;
-        stain(radius, '#909090');
-        if (random() > .2) {
-          ctx.translate(3, -1);
-          stain(radius * .57, '#bebebe');
-        }
+        const radius = 4 + random() * 8;
+        stain(radius, '#bdbdbd');
         ctx.restore();
       }
     }
+    ctx.strokeStyle = '#66666666';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(4, 4, size - 8, size - 8);
     for (let i = 0; i < 3500; i++) {
-      ctx.fillStyle = i % 2 ? '#ffffff2e' : '#48484822';
+      ctx.fillStyle = i % 2 ? '#ffffff2e' : '#48484816';
       ctx.fillRect(random() * size, random() * size, 1.5, 1.5);
     }
   });
-  const hide = new T.PlaneGeometry(width, depth, 20, 10);
-  hide.rotateX(-Math.PI / 2);
-  const positions = hide.attributes.position;
-  for (let i = 0; i < positions.count; i++) {
-    const x = positions.getX(i);
-    const z = positions.getZ(i);
-    const edge = Math.abs(z) > depth * .49;
-    const ragged = edge ? .03 + .13 * random() : 0;
-    const sag = -.13 * Math.cos(x * Math.PI / width) * Math.cos(z * Math.PI / depth);
-    positions.setXYZ(i, x, sag - ragged * .8, z + Math.sign(z) * ragged);
-  }
-  hide.computeVertexNormals();
-  const canopyPaint = material(colors[1], {
-    map: texture,
-    emissive: colors[1],
-    emissiveMap: texture,
-    emissiveIntensity: .25,
-    side: T.DoubleSide
-  });
-  part(parent, hide, canopyPaint, 0, height, center);
-  return canopyPaint;
 }
 
-function wheel(parent, x, z, radius, width, front, armored = false) {
+let canopyFabric;
+
+function makeCanopyFabric() {
+  return faceTexture((ctx, size) => {
+    ctx.fillStyle = '#f6f6f6';
+    ctx.fillRect(0, 0, size, size);
+    for (let at = 0; at < size; at += 6) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(at, 0, 2, size);
+      ctx.fillStyle = '#cccccc66';
+      ctx.fillRect(at + 3, 0, 1, size);
+      for (let x = at % 12; x < size; x += 12) {
+        ctx.fillStyle = '#ffffffd0';
+        ctx.fillRect(x, at, 6, 2);
+        ctx.fillStyle = '#b8b8b870';
+        ctx.fillRect(x, at + 2, 6, 1);
+      }
+    }
+    ctx.strokeStyle = '#999999';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(4, 4, size - 8, size - 8);
+    ctx.strokeStyle = '#cccccc';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 3]);
+    ctx.strokeRect(9, 9, size - 18, size - 18);
+  });
+}
+
+function laceCanopy(body, eye, bar, end, slope) {
+  const eyelet = part(body, new T.TorusGeometry(.030, .010, 5, 10), dark, eye.x, eye.y + .008, eye.z);
+  eyelet.rotation.x = -Math.PI / 2 - slope;
+
+  const wrap = part(body, new T.TorusGeometry(.048, .014, 5, 10), rope, bar.x, bar.y, bar.z);
+  wrap.rotation.y = Math.PI / 2;
+  rod(body, v(eye.x, eye.y + .026, eye.z), v(bar.x, bar.y + .050, bar.z), .019, rope, .92, 6);
+  rod(body, v(eye.x, eye.y - .012, eye.z), v(bar.x, bar.y - .047, bar.z), .015, rope, .94, 6);
+  const tie = v(bar.x, bar.y + .038, bar.z + end * .036);
+  knot(body, tie, .035, rope);
+  rod(body, tie, v(tie.x + .042, tie.y - .025, tie.z + end * .076), .016, rope, .65, 5);
+}
+
+function canopy(body, color, { width, frontY, rearY, frontZ, rearZ }) {
+  const depth = rearZ - frontZ;
+  const rise = rearY - frontY;
+  const height = (frontY + rearY) / 2;
+  const center = (frontZ + rearZ) / 2;
+  const slope = Math.atan2(rise, depth);
+  const texture = canopyFabric ??= makeCanopyFabric();
+  const acrossSegments = 20;
+  const alongSegments = 12;
+  const cloth = new T.PlaneGeometry(1, 1, acrossSegments, alongSegments);
+  const positions = cloth.attributes.position;
+  const uv = cloth.attributes.uv;
+  const restHeights = new Float32Array(positions.count);
+  const waveStrength = new Float32Array(positions.count);
+  for (let i = 0; i < positions.count; i++) {
+    const across = uv.getX(i);
+    const along = 1 - uv.getY(i);
+    const span = Math.sin(Math.PI * along);
+    const scallop = Math.sin((across - .1) * Math.PI / .4) ** 2;
+    const sideInset = .065 + .095 * span ** 2 + .020 * Math.sin(along * 24 + across * 4);
+    const endInset = .15 + .105 * scallop + .016 * Math.sin(across * 38 + along * 4);
+    const x = (across - .5) * (width - 2 * sideInset);
+    const z = (along - .5) * (depth - 2 * endInset);
+    const sag = -.145 * span * Math.sin(Math.PI * across);
+    const wrinkle = .032 * span * Math.sin(across * 21 - along * 6);
+    restHeights[i] = .045 + rise * z / depth + sag + wrinkle;
+    positions.setXYZ(i, x, restHeights[i], z);
+    // The eyelets stay pinned while the slack between them can ripple.
+    waveStrength[i] = span * (.85 + .3 * Math.abs(across - .5)) + .14 * scallop;
+  }
+  for (const end of [-1, 1]) {
+    const row = end < 0 ? 0 : alongSegments * (acrossSegments + 1);
+    for (const column of [2, 10, 18]) {
+      const eye = new T.Vector3().fromBufferAttribute(positions, row + column);
+      eye.y += height;
+      eye.z += center - end * .03;
+      const bar = v(eye.x, end < 0 ? frontY : rearY, end < 0 ? frontZ : rearZ);
+      laceCanopy(body, eye, bar, end, slope);
+    }
+  }
+  cloth.computeVertexNormals();
+  cloth.computeBoundingSphere();
+  cloth.boundingSphere.radius += .3;
+  positions.setUsage(T.DynamicDrawUsage);
+  cloth.attributes.normal.setUsage(T.DynamicDrawUsage);
+  const canopyPaint = material(color, {
+    map: texture,
+    bumpMap: texture,
+    bumpScale: .018,
+    emissive: color,
+    emissiveMap: texture,
+    emissiveIntensity: .55,
+    side: T.DoubleSide
+  });
+  const mesh = part(body, cloth, canopyPaint, 0, height, center);
+  let phase = 0;
+  let wind = 0;
+  function flutterCanopy(dt, speed) {
+    const target = Math.min(1, speed / 12);
+    if (wind === 0 && target === 0) return;
+    wind = T.MathUtils.damp(wind, target, 8, dt);
+    if (wind < .002 && target === 0) wind = 0;
+    phase = (phase + dt * (5 + 9 * wind)) % (Math.PI * 2);
+    for (let i = 0; i < positions.count; i++) {
+      const along = 1 - uv.getY(i);
+      const across = uv.getX(i);
+      const ripple = .14 * Math.sin(along * 7.5 + across * 1.8 - phase)
+        + .055 * Math.sin(along * 12 - across * 3 - phase * 2);
+      positions.setY(i, restHeights[i] + wind * waveStrength[i] * (.055 + ripple));
+    }
+    positions.needsUpdate = true;
+    cloth.computeVertexNormals();
+  }
+  return { mesh, flutterCanopy };
+}
+
+function wheel(parent, x, z, radius, width, front) {
   const steer = new T.Group();
   steer.position.set(x, radius, z);
   parent.add(steer);
@@ -241,7 +287,7 @@ function wheel(parent, x, z, radius, width, front, armored = false) {
   const colors = [];
   const face = (a, b, c) => {
     const variation = .72 + random() * .37;
-    const tint = new T.Color(0x9b9e93).multiplyScalar(variation);
+    const tint = new T.Color(0xa0acb2).multiplyScalar(variation);
     vertices.push(...a, ...b, ...c);
     for (let i = 0; i < 3; i++) colors.push(tint.r, tint.g, tint.b);
   };
@@ -262,108 +308,69 @@ function wheel(parent, x, z, radius, width, front, armored = false) {
   rod(spin, v(-width * .73, 0, 0), v(width * .73, 0, 0), radius * .24, wood);
   const sign = Math.sign(x);
   knot(spin, v(sign * width * .77, 0, 0), radius * .16, endgrain);
-  if (!front || armored) {
-    for (const angle of [.32, 2.35, 4.5]) {
-      const y = Math.cos(angle), zz = Math.sin(angle);
-      const points = [
-        v(sign * width * .63, 0, 0),
-        v(sign * width * .50, y * radius * .79, zz * radius * .79),
-        v(sign * width * .31, y * radius, zz * radius),
-        v(-sign * width * .34, y * radius, zz * radius)
-      ];
-      for (let i = 1; i < points.length; i++) rod(spin, points[i - 1], points[i], .028, rope, 1, 6);
-    }
-  }
-  if (armored) {
-    rod(spin, v(sign * width * .50, 0, 0), v(sign * width * .78, 0, 0), radius * .34, iron, .70, 8);
-    for (let i = 0; i < 6; i++) {
-      const angle = i * Math.PI / 3;
-      const lug = part(spin, new RoundedBoxGeometry(width * .86, radius * .23, radius * .43, 1, .035),
-        stone, 0, Math.cos(angle) * radius * .88, Math.sin(angle) * radius * .88);
-      lug.rotation.x = angle;
-      rod(spin, v(sign * width * .49, Math.cos(angle) * radius * .56, Math.sin(angle) * radius * .56),
-        v(sign * width * .66, Math.cos(angle) * radius * .56, Math.sin(angle) * radius * .56), .080, iron, .18, 5);
-    }
-  }
   return { steer, spin, front, radius, width };
 }
 
-export function makeBuggy(number = '23', colors = ['#db9139', '#f4b65a', '#ac612c']) {
-  const root = new T.Group();
-  const body = new T.Group();
-  root.add(body);
+function timberWheel(parent, x, z, radius, width) {
+  const steer = new T.Group();
+  steer.position.set(x, radius, z);
+  parent.add(steer);
+  const spin = new T.Group();
+  steer.add(spin);
+  const sign = Math.sign(x);
+  rod(spin, v(-width * .49, 0, 0), v(width * .49, 0, 0), radius * .98, wood, 1, 16);
+  for (let i = 0; i < 16; i++) {
+    const angle = (i + .5) * Math.PI / 8;
+    const point = (across, tilt = 0) => v(width * across,
+      radius * .985 * Math.cos(angle + tilt), radius * .985 * Math.sin(angle + tilt));
+    rod(spin, point(-.43 + (i % 3) * .045), point(.39 - (i % 4) * .052, .04), .011, lightGrain, .52, 4);
+    rod(spin, point(-.23 + (i % 3) * .031, -.11), point(.45, -.065), .009, grain, .56, 4);
+  }
+  for (const face of [-1, 1]) {
+    rod(spin, v(face * width * .44, 0, 0), v(face * width * .53, 0, 0), radius, amberWood, .91, 16);
+    rod(spin, v(face * width * .53, 0, 0), v(face * width * .55, 0, 0), radius * .87, endgrain, 1, 16);
+  }
+  for (const [index, fraction] of [.26, .44, .62, .78].entries()) {
+    const ring = part(spin, new T.TorusGeometry(radius * fraction, .009, 4, 20), grain,
+      sign * width * .555, index * .009, index * -.008);
+    ring.rotation.y = Math.PI / 2;
+    ring.scale.y = .96 - index * .018;
+  }
+  rod(spin, v(0, 0, 0), v(sign * width * .71, 0, 0), radius * .20, wood);
+  knot(spin, v(sign * width * .73, 0, 0), radius * .12, endgrain);
+  return { steer, spin, front: false, radius, width };
+}
+
+export function makeBuggy(number = '24', colors) {
+  const root = new T.Group(), body = new T.Group();
   const wheels = [];
-  const decal = material(0xffffff, { map: racingPaint(number), transparent: true, alphaTest: .4, polygonOffset: true, polygonOffsetFactor: -1 });
   for (const side of [-1, 1]) {
-    const x = side * .88;
-    log(body, v(x, .71, -1.60), v(x, .78, 1.57), .22);
-    lashedBone(body, v(side * 1.04, .47, -.71), v(side * 1.06, .48, .85), .085);
-    lashedBone(body, v(x, .84, -.83), v(side * .91, 2.39, -.65), .068);
-    lashedBone(body, v(x, .83, 1.03), v(side * .91, 2.41, 1.01), .074);
-    lashedBone(body, v(side * .92, 2.42, -.68), v(side * .92, 2.42, 1.05), .055);
-    lashedBone(body, v(side * .70, 1.01, 1.32), v(side * .85, 2.58, 1.90), .105);
-    const seat = part(body, new RoundedBoxGeometry(.49, .66, .22, 2, .095), leather, side * .36, 1.26, .53);
-    seat.rotation.x = .18;
-    const plaque = part(body, new T.PlaneGeometry(.72, .40), decal, side * 1.113, .76, .07);
-    plaque.rotation.y = side * Math.PI / 2;
-    wheels.push(wheel(root, side * 1.29, -1.34, .48, .45, true));
-    wheels.push(wheel(root, side * 1.27, 1.23, .66, .60, false));
+    log(body, v(side * .77, .48, -1.72), v(side * .87, .60, 1.52), .144);
+    woodPlank(body, side, .80, .75, .22, 2.45, .22, wood);
+    woodPlank(body, side, .82, .93, .38, 2.08, .20);
+    woodPlank(body, side, .86, 1.11, 1.19, .95, .18);
+    lashedTimber(body, v(side * .68, .87, 1.00), v(side * .84, 2.56, 1.83), .105);
+    const rivetedSide = part(body, new RoundedBoxGeometry(.13, .43, .83, 2, .052), stone, side * .76, .93, -1.26);
+    rivetedSide.rotation.x = -.20;
+    for (const at of [-1, 1]) knot(rivetedSide, v(side * .075, .12, at * .28), .034, iron);
+    headlight(body, side * .62, .77, -1.90, .122);
+    wheels.push(wheel(root, side * 1.22, -1.34, .48, .42, true));
+    wheels.push(wheel(root, side * 1.26, 1.23, .66, .53, false));
   }
-
-  for (const z of [-1.34, 1.23]) rod(body, v(-1.26, .48, z), v(1.26, .48, z), .12, dark);
-  for (const z of [-1.90, 1.79]) log(body, v(-1.16, .53, z), v(1.16, .53, z), .16);
-  for (const z of [-.65, 1.01]) lashedBone(body, v(-.97, 2.44, z), v(.97, 2.44, z), .057);
-
-  part(body, new RoundedBoxGeometry(1.55, .25, 2.60, 2, .08), grain, 0, .66, .03);
-  part(body, new RoundedBoxGeometry(1.57, .68, 1.24, 2, .18), stone, 0, .89, -1.18);
-  const hood = part(body, new T.PlaneGeometry(1.10, .87), decal, 0, 1.235, -1.19);
-  hood.rotation.x = -Math.PI / 2;
-  hood.rotation.z = Math.PI;
-
-  part(body, new RoundedBoxGeometry(1.19, .45, .16, 3, .075), bone, 0, .84, -1.807);
-  part(body, new RoundedBoxGeometry(1.02, .32, .17, 3, .065), dark, 0, .84, -1.838);
-  for (let i = -3; i <= 3; i++) rod(body, v(i * .136, .70, -1.927), v(i * .136, .99, -1.914), .030, bone, .8);
-  for (const x of [-.75, .75]) {
-    const lamp = part(body, new T.CylinderGeometry(.166, .19, .19, 8), stone, x, 1.06, -1.65);
-    lamp.rotation.x = -Math.PI / 2;
-    const lens = part(body, new T.SphereGeometry(.102, 12, 8), ember, x, 1.06, -1.765);
-    lens.scale.z = .38;
+  for (const [z, y, width] of [[-1.34, .48, 1.22], [1.23, .66, 1.26]]) {
+    rod(body, v(-width, y, z), v(width, y, z), .104, wood);
   }
-
-  const steering = part(body, new T.TorusGeometry(.23, .038, 8, 20), dark, -.36, 1.38, -.43);
-  steering.rotation.x = -.52;
-  rod(steering, v(-.20, 0, 0), v(.20, 0, 0), .025, dark);
-  rod(steering, v(0, 0, 0), v(0, -.2, 0), .025, dark);
-  part(body, new RoundedBoxGeometry(1.08, .42, .61, 2, .09), dark, 0, 1.05, 1.19);
-  for (let i = -3; i <= 3; i++) part(body, new RoundedBoxGeometry(.07, .42, .58, 1, .025), stone, i * .145, 1.10, 1.20);
-
-  const wing = part(body, new RoundedBoxGeometry(2.44, .18, .56, 1, .065), stone, 0, 2.57, 1.99);
-  wing.rotation.x = -.16;
-  for (const x of [-1.18, 1.18]) part(wing, new RoundedBoxGeometry(.14, .29, .66, 1, .043), stone, x, .04, 0);
-  for (const x of [-.77, .77]) {
-    for (const sign of [-1, 1]) rod(wing, v(x - .095, .10, sign * .27), v(x + .095, .10, -sign * .27), .024, rope, 1, 6);
-  }
-
-  const racePaint = canopy(body, colors);
-  batchParts(body);
-  for (const { spin } of wheels) batchParts(spin);
-  return { root, body, wheels, racePaint };
-}
-
-function customKit(number, flames) {
-  return material(0xffffff, {
-    map: racingPaint(number, flames), transparent: true, alphaTest: .4, polygonOffset: true, polygonOffsetFactor: -1
+  part(body, new RoundedBoxGeometry(1.59, .25, 2.94, 2, .07), grain, 0, .52, .03);
+  slopedHood(body, stone, number, {
+    frontWidth: 1.33, rearWidth: 1.57, frontY: .97, rearY: 1.32, frontZ: -1.98, rearZ: -.73, thickness: .28
   });
-}
-
-function hoodPaint(body, paint, width, length, y, z) {
-  const panel = part(body, new T.PlaneGeometry(width, length), paint, 0, y, z);
-  panel.rotation.set(-Math.PI / 2, 0, Math.PI);
-}
-
-function sideNumber(body, paint, x, y, z, side) {
-  const panel = part(body, new T.PlaneGeometry(.76, .47), paint, x, y, z);
-  panel.rotation.y = side * Math.PI / 2;
+  log(body, v(-.97, .44, -2.04), v(.97, .44, -2.04), .132);
+  ramSkull(body, .75, -2.11, .83);
+  cockpit(body, 0, 1.04, .47);
+  spoiler(body, 2.34, 2.58, 1.88);
+  const roof = timberCanopy(body, colors?.[1] ?? canopyColors.standard,
+    1.62, 1.97, 2.24, -.63, .94);
+  return finishVariant(root, body, wheels, roof);
 }
 
 function cockpit(body, x, y, z) {
@@ -391,11 +398,13 @@ function spoiler(body, width, y, z) {
   }
 }
 
-function finishVariant(root, body, wheels, racePaint) {
+function finishVariant(root, body, wheels, { mesh, flutterCanopy }) {
   root.add(body);
+  body.remove(mesh);
   batchParts(body);
+  body.add(mesh);
   for (const { spin } of wheels) batchParts(spin);
-  return { root, body, wheels, racePaint };
+  return { root, body, wheels, racePaint: mesh.material, flutterCanopy };
 }
 
 function curvedTusk(body, points, radius) {
@@ -418,107 +427,213 @@ function curvedTusk(body, points, radius) {
   part(body, tusk, bone);
 }
 
-export function makeSpeedster(number) {
-  const root = new T.Group(), body = new T.Group();
-  const wheels = [];
-  const paint = customKit(number, true);
-  for (const side of [-1, 1]) {
-    const x = side * .76;
-    log(body, v(side * .48, .63, -2.0), v(x, .82, 1.63), .19);
-    lashedBone(body, v(side * .60, .75, -1.02), v(side * .65, 1.89, -.61), .066);
-    lashedBone(body, v(x, .83, 1.0), v(side * .65, 1.90, .61), .072);
-    lashedBone(body, v(side * .65, 1.9, -.66), v(side * .65, 1.9, .67), .058);
-    lashedBone(body, v(side * .76, .53, -.83), v(side * .92, .57, .92), .075);
-    lashedBone(body, v(side * .60, .89, 1.34), v(side * .73, 2.40, 1.97), .094);
-    curvedTusk(body, [v(x, .83, 1.46), v(side * .97, .92, 1.75), v(side * 1.03, 1.16, 1.98)], .095);
-    sideNumber(body, paint, side * .922, .78, .65, side);
-    headlight(body, side * .56, .82, -1.97, .143);
-    wheels.push(wheel(root, side * 1.02, -1.90, .38, .36, true));
-    wheels.push(wheel(root, side * 1.19, 1.23, .65, .56, false));
-  }
-  for (const [z, y, width] of [[-1.90, .38, 1.02], [1.23, .65, 1.19]]) {
-    rod(body, v(-width, y, z), v(width, y, z), .085, iron);
-  }
-  for (const z of [-.61, .61]) lashedBone(body, v(-.70, 1.91, z), v(.70, 1.91, z), .050);
-  const racePaint = canopy(body, ['#c97e2e', '#eeb452', '#9c4e27'], { width: 1.38, depth: 1.26, y: 1.91, z: 0 });
-  part(body, new RoundedBoxGeometry(1.40, .25, 2.88, 2, .12), grain, 0, .56, .08);
-  const hood = part(body, new RoundedBoxGeometry(1.30, .35, 1.67, 2, .16), amberWood, 0, .79, -1.23);
-  hood.rotation.x = -.14;
-  const badge = part(body, new T.PlaneGeometry(1.17, 1.16), paint, 0, 1.00, -1.34);
-  badge.rotation.set(-Math.PI / 2 - .14, 0, Math.PI);
-  part(body, new RoundedBoxGeometry(1.80, .16, .35, 1, .056), stone, 0, .35, -2.18);
-  const brow = knot(body, v(0, .77, -2.20), .48);
-  brow.scale.set(1, .62, 1.12);
-  const muzzle = knot(body, v(0, .60, -2.52), .39);
-  muzzle.scale.set(.72, .52, 1.30);
-  for (const sign of [-1, 1]) {
-    const socket = part(body, new T.SphereGeometry(.18, 12, 8), dark, sign * .235, .955, -2.28);
-    socket.scale.set(.84, .26, 1.11);
-    socket.rotation.z = sign * .47;
-    const nostril = part(body, new T.SphereGeometry(.093, 9, 6), dark, sign * .095, .732, -2.67);
-    nostril.scale.set(.62, .43, .95);
-    rod(body, v(sign * .24, .81, -2.48), v(sign * .29, .53, -2.65), .064, bone, .18);
-  }
-  cockpit(body, 0, 1.10, .45);
-  part(body, new RoundedBoxGeometry(.92, .55, .91, 2, .09), iron, 0, 1.03, 1.30);
-  for (const x of [-.34, -.17, 0, .17, .34]) {
-    rod(body, v(x, 1.28, .99), v(x, 1.28, 1.70), .072, stone);
-  }
-  spoiler(body, 2.12, 2.43, 1.98);
-  return finishVariant(root, body, wheels, racePaint);
+function numberPaint(number) {
+  const map = faceTexture((ctx, size) => {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '950 144px system-ui';
+    ctx.strokeStyle = '#fff0d6';
+    ctx.fillStyle = '#d95d35';
+    ctx.lineWidth = 12;
+    ctx.lineJoin = 'round';
+    ctx.strokeText(number, size * .5, size * .51);
+    ctx.fillText(number, size * .5, size * .51);
+  });
+  return material(0xffffff, { map, alphaTest: .35, polygonOffset: true, polygonOffsetFactor: -1 });
 }
 
-export function makeHeavy(number) {
+function slopedHood(body, paint, number, { frontWidth, rearWidth, frontY, rearY, frontZ, rearZ, thickness }) {
+  const length = rearZ - frontZ;
+  const geometry = new RoundedBoxGeometry(1, thickness, length, 2, .055);
+  const positions = geometry.attributes.position;
+  for (let i = 0; i < positions.count; i++) {
+    const z = positions.getZ(i) + length / 2;
+    const t = z / length;
+    const x = positions.getX(i) * T.MathUtils.lerp(frontWidth, rearWidth, t);
+    positions.setXYZ(i, x, positions.getY(i) + T.MathUtils.lerp(frontY, rearY, t) - thickness / 2, z + frontZ);
+  }
+  geometry.computeVertexNormals();
+  part(body, geometry, paint);
+
+  const panel = new T.BufferGeometry();
+  const decal = [];
+  for (const t of [.18, .90]) {
+    const width = T.MathUtils.lerp(frontWidth, rearWidth, t) * .46;
+    const y = T.MathUtils.lerp(frontY, rearY, t) + .008;
+    const z = T.MathUtils.lerp(frontZ, rearZ, t);
+    decal.push(-width, y, z, width, y, z);
+  }
+  panel.setAttribute('position', new T.Float32BufferAttribute(decal, 3));
+  panel.setAttribute('uv', new T.Float32BufferAttribute([1, 0, 0, 0, 1, 1, 0, 1], 2));
+  panel.setIndex([0, 2, 1, 1, 2, 3]);
+  panel.computeVertexNormals();
+  part(body, panel, numberPaint(number));
+}
+
+function woodPlank(body, side, x, y, z, length, height, paint = amberWood) {
+  part(body, new RoundedBoxGeometry(.17, height, length, 2, .033), paint, side * x, y, z);
+  const face = side * (x + .086);
+  for (const [level, from, to] of [[-.25, -.44, .36], [.08, -.34, .44], [.31, -.42, .19]]) {
+    const a = v(face, y + height * level, z + from * length);
+    const b = v(face, y + height * (level - .05), z + (from + to) * length * .5);
+    const c = v(face, y + height * (level + .04), z + to * length);
+    rod(body, a, b, .009, grain, .82, 4);
+    rod(body, b, c, .008, grain, .45, 4);
+  }
+  for (const end of [-1, 1]) {
+    knot(body, v(face, y + height * .21, z + end * (length / 2 - .09)), .029, iron);
+  }
+}
+
+function lashedTimber(body, a, b, radius) {
+  const post = rod(body, a, b, radius, amberWood, .91, 6);
+  const height = a.distanceTo(b);
+  for (const side of [-1, 1]) {
+    rod(post, v(radius * .63, -height * .44, side * radius * .48),
+      v(radius * .58, height * .44, side * radius * .46), .011, lightGrain, .78, 4);
+  }
+  for (const offset of [-.03, .025]) {
+    const lashing = part(post, new T.TorusGeometry(radius * .97, .019, 6, 12), rope, 0, height / 2 - .055 + offset, 0);
+    lashing.rotation.set(Math.PI / 2, offset * 3, 0);
+  }
+}
+
+function timberCanopy(body, color, width, frontY, rearY, frontZ, rearZ) {
+  for (const side of [-1, 1]) {
+    const x = side * width / 2;
+    const front = v(x, frontY, frontZ);
+    const rear = v(x, rearY, rearZ);
+    lashedTimber(body, v(x, .92, frontZ - .12), front, .082);
+    lashedTimber(body, v(x, .97, rearZ + .16), rear, .087);
+    knot(body, front, .077, rope);
+    knot(body, rear, .077, rope);
+  }
+  rod(body, v(-width / 2, frontY, frontZ), v(width / 2, frontY, frontZ), .037, amberWood);
+  rod(body, v(-width / 2, rearY, rearZ), v(width / 2, rearY, rearZ), .041, amberWood);
+  return canopy(body, color, { width, frontY, rearY, frontZ, rearZ });
+}
+
+function ramSkull(body, y, z, scale) {
+  const skull = new T.Group();
+  skull.position.set(0, y, z);
+  skull.rotation.set(.55, Math.PI, 0);
+  skull.scale.setScalar(scale);
+  body.add(skull);
+  const shape = new T.Shape();
+  shape.moveTo(0, .34);
+  shape.bezierCurveTo(.26, .36, .44, .22, .39, .03);
+  shape.bezierCurveTo(.38, -.10, .25, -.13, .22, -.26);
+  shape.bezierCurveTo(.17, -.37, .13, -.48, .07, -.46);
+  shape.lineTo(0, -.54);
+  shape.lineTo(-.07, -.46);
+  shape.bezierCurveTo(-.13, -.48, -.17, -.37, -.22, -.26);
+  shape.bezierCurveTo(-.25, -.13, -.38, -.10, -.39, .03);
+  shape.bezierCurveTo(-.44, .22, -.26, .36, 0, .34);
+  const eyes = new Map();
+  for (const side of [-1, 1]) {
+    const socket = new T.Path();
+    socket.absellipse(side * .213, .047, .101, .125, 0, Math.PI * 2, true, side * .23);
+    shape.holes.push(socket);
+    eyes.set(side, socket);
+  }
+  const nostril = new T.Path();
+  nostril.moveTo(0, -.26);
+  nostril.bezierCurveTo(.086, -.17, .121, -.30, 0, -.40);
+  nostril.bezierCurveTo(-.121, -.30, -.086, -.17, 0, -.26);
+  shape.holes.push(nostril);
+  part(skull, new T.ExtrudeGeometry(shape, {
+    depth: .18, bevelEnabled: true, bevelSize: .043, bevelThickness: .075, bevelSegments: 3, curveSegments: 10
+  }), bone);
+  for (const [side, socket] of eyes) {
+    part(skull, new T.ShapeGeometry(new T.Shape(socket.getPoints(20))), dark, 0, 0, .015);
+    curvedTusk(skull, [
+      v(side * .26, .20, .06), v(side * .47, .24, .085), v(side * .62, .39, .06), v(side * .64, .59, .015)
+    ], .105);
+  }
+  part(skull, new T.ShapeGeometry(new T.Shape(nostril.getPoints(20))), dark, 0, 0, .012);
+}
+
+export function makeSpeedster(number = '07') {
   const root = new T.Group(), body = new T.Group();
   const wheels = [];
-  const paint = customKit(number);
+  const frontZ = -.65, rearZ = 1.16, frontY = 1.74, rearY = 2.34, canopyWidth = 1.35;
   for (const side of [-1, 1]) {
-    const x = side * .95;
-    log(body, v(x, .73, -1.57), v(x, .84, 1.59), .28);
-    lashedBone(body, v(x, .96, -.95), v(side * .93, 2.40, -.63), .096);
-    lashedBone(body, v(x, .95, .95), v(side * .93, 2.42, 1.0), .103);
-    lashedBone(body, v(side * .93, 2.41, -.68), v(side * .93, 2.41, 1.04), .063);
-    lashedBone(body, v(side * 1.12, .48, -.76), v(side * 1.18, .53, 1.07), .107);
-    lashedBone(body, v(side * .78, 1.05, 1.12), v(side * .92, 2.62, 1.92), .127);
-    const shield = part(body, new RoundedBoxGeometry(.14, .58, .92, 2, .08), stone, side * 1.24, .88, .22);
-    shield.rotation.z = side * .08;
-    sideNumber(body, paint, side * 1.32, .88, .22, side);
-    for (const z of [-.18, .60]) knot(body, v(side * 1.31, .87, z), .057, iron);
-    for (const z of [-1.04, .81]) {
-      const strap = part(body, new T.TorusGeometry(.29, .028, 6, 12), iron, x, .78, z);
-      strap.scale.x = 1.18;
-    }
-    const slab = knot(body, v(side * .89, .52, -1.95), .55, stone);
-    slab.scale.set(1.19, .82, .62);
-    const band = part(body, new RoundedBoxGeometry(.14, .70, .12, 1, .042), iron, side * .67, .54, -2.14);
-    band.rotation.x = -.11;
+    log(body, v(side * .36, .44, -2.18), v(side * .70, .69, 1.50), .139);
+    const sill = part(body, new RoundedBoxGeometry(.13, .22, 2.35, 2, .037), amberWood,
+      side * .597, .70, .23);
+    sill.rotation.y = side * .10;
+    sill.rotation.x = -.067;
+    lashedBone(body, v(side * .43, .42, -.99), v(side * .94, .59, 1.40), .082);
+    lashedBone(body, v(side * .57, .70, frontZ - .11), v(side * canopyWidth / 2, frontY, frontZ), .049);
+    const base = v(side * .66, .69, .77);
+    const tip = v(side * .84, 2.70, 1.59);
+    lashedBone(body, base, tip, .089);
+    knot(body, v(side * canopyWidth / 2, rearY, rearZ), .075, rope);
+    rod(body, base.clone().lerp(tip, .82), v(side * canopyWidth / 2, rearY, rearZ), .044, wood);
+    wheels.push(wheel(root, side * .99, -1.90, .38, .25, true));
+    wheels.push(wheel(root, side * 1.13, 1.23, .65, .34, false));
+  }
+  rod(body, v(-.99, .38, -1.90), v(.99, .38, -1.90), .072, wood);
+  rod(body, v(-1.13, .65, 1.23), v(1.13, .65, 1.23), .091, wood);
+  lashedBone(body, v(-.73, .39, -2.15), v(.73, .39, -2.15), .065);
+  lashedBone(body, v(-1.10, 2.71, 1.59), v(1.10, 2.71, 1.59), .097);
+  rod(body, v(-canopyWidth / 2, frontY, frontZ), v(canopyWidth / 2, frontY, frontZ), .036, bone);
+  rod(body, v(-canopyWidth / 2, rearY, rearZ), v(canopyWidth / 2, rearY, rearZ), .034, bone);
+  const roof = canopy(body, canopyColors.speedster, { width: canopyWidth, frontY, rearY, frontZ, rearZ });
+  part(body, new RoundedBoxGeometry(1.24, .20, 2.70, 2, .069), grain, 0, .52, .04);
+  const hood = material(canopyColors.speedster, { map: hoodHideTexture() });
+  slopedHood(body, hood, number, {
+    frontWidth: .33, rearWidth: 1.13, frontY: .53, rearY: .99, frontZ: -2.23, rearZ: -.63, thickness: .17
+  });
+  const nose = knot(body, v(0, .37, -2.25), .157);
+  nose.scale.set(1.30, .68, .76);
+  cockpit(body, 0, .93, .48);
+  return finishVariant(root, body, wheels, roof);
+}
+
+export function makeHeavy(number = '88') {
+  const root = new T.Group(), body = new T.Group();
+  const wheels = [];
+  for (const side of [-1, 1]) {
+    const x = side * .88;
+    log(body, v(x, .54, -1.74), v(x, .65, 1.59), .20);
+    woodPlank(body, side, .86, .79, -.09, 2.92, .23, wood);
+    woodPlank(body, side, .87, .99, -.17, 2.73, .20);
+    woodPlank(body, side, .91, 1.17, 1.03, 1.24, .24);
+    lashedTimber(body, v(side * .75, .94, 1.09), v(side * .83, 2.76, 1.99), .113);
+    const mount = knot(body, v(side * 1.01, 1.11, .38), .17, lightGrain);
+    mount.scale.set(.55, 1.05, 1);
     curvedTusk(body, [
-      v(side * .99, .53, -2.14), v(side * 1.14, .52, -2.38),
-      v(side * 1.31, .69, -2.49), v(side * 1.40, .94, -2.47)
-    ], .175);
-    headlight(body, side * .82, 1.14, -1.68, .18);
-    wheels.push(wheel(root, side * 1.31, -1.30, .52, .59, true, true));
-    wheels.push(wheel(root, side * 1.31, 1.25, .71, .66, false, true));
+      v(side * 1.04, 1.11, .38), v(side * 1.50, .91, .61),
+      v(side * 1.88, .78, 1.11), v(side * 1.99, .94, 1.55), v(side * 1.93, 1.41, 1.82)
+    ], .154);
+    headlight(body, side * .65, .82, -1.99, .132);
+    wheels.push(wheel(root, side * 1.34, -1.30, .52, .55, true));
+    wheels.push(timberWheel(root, side * 1.31, 1.25, .71, .72));
   }
-  for (const [z, y] of [[-1.30, .52], [1.25, .71]]) rod(body, v(-1.32, y, z), v(1.32, y, z), .13, iron);
-  for (const z of [-.63, 1.00]) lashedBone(body, v(-1, 2.44, z), v(1, 2.44, z), .07);
-  const racePaint = canopy(body, ['#ad6325', '#d99942', '#8e4725'], { width: 1.97, depth: 1.68, y: 2.45, z: .17, striped: true });
-  part(body, new RoundedBoxGeometry(1.81, .39, 3.13, 2, .12), wood, 0, .56, .04);
-  const ram = knot(body, v(0, .52, -2.04), .71, stone);
-  ram.scale.set(1.26, .79, .59);
-  part(body, new RoundedBoxGeometry(1.32, .64, .94, 2, .11), stone, 0, .99, -1.15);
-  part(body, new RoundedBoxGeometry(.98, .36, .12, 2, .068), dark, 0, 1.02, -1.66);
-  for (let i = -3; i <= 3; i++) rod(body, v(i * .125, .87, -1.73), v(i * .125, 1.16, -1.73), .033, iron);
-  part(body, new RoundedBoxGeometry(.86, .34, .68, 2, .078), iron, 0, 1.39, -1.20);
-  part(body, new RoundedBoxGeometry(.61, .26, .54, 2, .061), stone, 0, 1.63, -1.14);
-  part(body, new RoundedBoxGeometry(.46, .14, .08, 2, .037), dark, 0, 1.66, -1.42);
-  for (const sign of [-1, 1]) {
-    for (let i = 0; i < 3; i++) {
-      rod(body, v(sign * .28, 1.42, -.91 - i * .17), v(sign * .53, 1.33, -.91 - i * .17), .068, iron);
+  rod(body, v(-1.34, .52, -1.30), v(1.34, .52, -1.30), .104, wood);
+  log(body, v(-.97, .71, 1.25), v(.97, .71, 1.25), .51);
+  part(body, new RoundedBoxGeometry(1.78, .29, 3.14, 2, .08), grain, 0, .56, .04);
+  slopedHood(body, amberWood, number, {
+    frontWidth: 1.30, rearWidth: 1.65, frontY: .97, rearY: 1.39, frontZ: -2.04, rearZ: -.75, thickness: .26
+  });
+  const bumper = part(body, new RoundedBoxGeometry(1.71, .18, .27, 2, .05), stone, 0, .50, -2.11);
+  for (const side of [-1, 1]) {
+    knot(bumper, v(side * .64, .02, -.145), .040, iron);
+  }
+  ramSkull(body, .78, -2.19, .89);
+  cockpit(body, 0, 1.05, .49);
+  const wing = part(body, new RoundedBoxGeometry(2.40, .25, .48, 2, .045), amberWood, 0, 2.76, 2.0);
+  wing.rotation.x = -.20;
+  for (const side of [-1, 1]) {
+    part(wing, new RoundedBoxGeometry(.17, .33, .55, 2, .039), wood, side * 1.15, .005, 0);
+    const x = side * .83;
+    for (const cross of [-1, 1]) {
+      rod(wing, v(x - .095, .137, cross * .224), v(x + .095, .137, -cross * .224), .022, rope);
+      rod(wing, v(x + cross * .095, -.123, cross * .23), v(x - cross * .095, .137, cross * .23), .021, rope);
     }
   }
-  cockpit(body, -.28, 1.21, .53);
-  part(body, new RoundedBoxGeometry(1.25, .47, .61, 2, .10), iron, 0, 1.08, 1.23);
-  spoiler(body, 2.63, 2.64, 1.98);
-  return finishVariant(root, body, wheels, racePaint);
+  for (const z of [-.14, .04, .15]) rod(wing, v(-1.09, .126, z), v(1.10, .128, z + .02), .008, grain, .54, 4);
+  const roof = timberCanopy(body, canopyColors.heavy, 1.62, 1.97, 2.34, -.62, 1.00);
+  return finishVariant(root, body, wheels, roof);
 }

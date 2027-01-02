@@ -148,7 +148,7 @@ function hangHide(group, format, material, reverseMaterial, wood, cord, knot) {
   group.add(front, back);
 }
 
-export function makeSponsorSigns(scene, obstacles) {
+export function makeSponsorSigns(scene, obstacles, textureLoader = new T.TextureLoader()) {
   const count = signCounts[trackId];
   const signs = [];
   for (let i = 0; i < count; i++) {
@@ -157,7 +157,7 @@ export function makeSponsorSigns(scene, obstacles) {
     if (sign) signs.push(sign);
   }
 
-  const texture = new T.TextureLoader().load(new URL('./sponsor-hides.jpg', import.meta.url).href);
+  const texture = textureLoader.load(new URL('./sponsor-hides.jpg', import.meta.url).href);
   texture.colorSpace = T.SRGBColorSpace;
   texture.anisotropy = 8;
   const hide = new T.MeshStandardMaterial({ color: 0xd5b18c, map: texture, roughness: 1 });

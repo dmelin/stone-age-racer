@@ -1,6 +1,6 @@
 export const raceColors = [
-  '#ea5144', '#4596eb', '#fae168', '#3dc478', '#b979e3', '#f59336',
-  '#43d6d4', '#fc85b2', '#a5d850', '#a4a8ff', '#f4e7d5', '#c88d68'
+  '#ff2424', '#008cff', '#ffed00', '#00f548', '#a64bff', '#ff7900',
+  '#00eddf', '#ff48a8', '#95ff00', '#535cff', '#ff29ed', '#ffbd00'
 ];
 
 export function shuffledRaceColors(random = Math.random) {

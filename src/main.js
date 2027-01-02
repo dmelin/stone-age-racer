@@ -1,5 +1,7 @@
 import * as T from 'three';
+import { makeAirborneClouds } from './airborne-clouds.js';
 import { makeArchVines } from './arch-vines.js';
+import { canopyColors } from './buggy.js';
 import { averageLapTime, gateCount, lapArc, makeArches, makeLapTracker, makeStartLines, passedArcs, placeAtStartGate, rankRacers, recordCrossing } from './checkpoints.js';
 import { makeCheckpointBird } from './checkpoint-bird.js';
 import { makeCheckpointTrail } from './checkpoint-trail.js';
@@ -42,9 +44,9 @@ const playerEnabled = !options.has('balance');
 const physicsStep = 1 / 120;
 const parkingGrace = 8.5;
 const goDuration = .65;
-const vehicleNames = { standard: 'Standard', speedster: 'Speedster', heavy: 'Heavy' };
+const vehicleNames = { standard: 'Balanced', speedster: 'Speedster', heavy: 'Heavy' };
 
-function start(renderer) {
+async function start(renderer, nextStage) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
@@ -66,20 +68,34 @@ function start(renderer) {
   sun.shadow.radius = 2.5;
   scene.add(sun, sun.target);
 
+  await nextStage('track');
   const tireTracks = makeTireTracks(renderer);
   const audio = makeRaceAudio();
   const { rocks, boulders } = makeGround(scene, tireTracks);
   makeTrack(scene, tireTracks, roadMounds);
   makeRoadBumps(scene);
+
+  await nextStage('scenery');
+  let texturesReady;
+  const textureManager = new T.LoadingManager();
+  textureManager.onStart = () => {
+    texturesReady = new Promise(resolve => {
+      textureManager.onLoad = () => {
+        texturesReady = undefined;
+        resolve();
+      };
+    });
+  };
+  const textureLoader = new T.TextureLoader(textureManager);
   const archSurfaces = [];
   rocks.push(...makeArches(scene, surface => archSurfaces.push(surface)));
-  rocks.push(...makeSponsorSigns(scene, rocks));
+  rocks.push(...makeSponsorSigns(scene, rocks, textureLoader));
   const showStartLines = makeStartLines(scene);
   const showCheckpointTrail = playerEnabled ? makeCheckpointTrail(scene) : null;
   const leafDebris = makeLeafDebris(scene);
   const habitat = makeDinosaurHabitat(rocks, archSurfaces);
   const foliage = makeFoliage(scene, leafDebris, habitat.foodPositions);
-  const wildlife = makeTrackDinosaurs(scene, habitat, foliage.forage, rocks, recordDinoFootprint);
+  const wildlife = makeTrackDinosaurs(scene, habitat, foliage.forage, rocks, recordDinoFootprint, textureLoader);
   const reptiles = makeTrackReptiles(scene, rocks);
   const { dinosaurs } = wildlife;
   function resetWildlife() {
@@ -91,6 +107,8 @@ function start(renderer) {
   const setupCameraPosition = trackPosition(finishMeter, 0, new T.Vector3());
   const wildlifeCameraTarget = () => dinosaurs.find(dinosaur => dinosaur.visible)?.position ?? setupCameraPosition;
   const vines = makeArchVines(scene, archSurfaces, leafDebris);
+
+  await nextStage('buggies');
   const garage = roster.slice(0, playerEnabled ? roster.length : 3).map(([number, name, model, colors]) => {
     const driver = makeDriver(scene, number, buggyScale, colors, vehicleTypes[model]);
     driver.racerName = name;
@@ -98,6 +116,9 @@ function start(renderer) {
     driver.root.visible = false;
     return driver;
   });
+
+  await nextStage('setup');
+  const primaryCars = garage.slice(0, 3);
   let buggy = null;
   const drivers = [];
   let rivals = [], entries = [];
@@ -113,6 +134,7 @@ function start(renderer) {
   const checkpointBird = makeCheckpointBird(scene, archSurfaces, spray.launchDust,
     position => audio.play('takeoff', position, .67));
   const updateDizzyMarkers = makeDizzyMarkers(scene, garage);
+  const updateAirborneClouds = makeAirborneClouds(scene, garage);
   const onlineGarage = roster.map(([, , model], slot) => new Map([[model, garage[slot]]]));
   const camera = new T.PerspectiveCamera(38, 1, .2, 100);
   const focus = makeFocus(renderer, camera);
@@ -207,9 +229,8 @@ function start(renderer) {
   }
 
   function setGrid(model, opponentCount) {
-    const primary = garage.slice(0, 3);
-    buggy = playerEnabled ? primary.find(driver => driver.model === model) : null;
-    rivals = [...primary.filter(driver => driver !== buggy), ...garage.slice(3, seatCount)].slice(0, opponentCount);
+    buggy = playerEnabled ? primaryCars.find(driver => driver.model === model) : null;
+    rivals = [...primaryCars.filter(driver => driver !== buggy), ...garage.slice(primaryCars.length, seatCount)].slice(0, opponentCount);
     drivers.splice(0, drivers.length, ...(buggy ? [buggy, ...rivals] : rivals));
     for (const driver of drivers) driver.human = null;
     prepareGrid();
@@ -267,9 +288,10 @@ function start(renderer) {
     footprintStamps.length = 0;
     const colors = onlineRound ? raceColors : shuffledRaceColors();
     entries.forEach((entry, index) => {
-      entry.color = colors[index];
-      entry.driver.racePaint.color.set(entry.color);
-      entry.driver.racePaint.emissive.copy(entry.driver.racePaint.color);
+      const { driver } = entry;
+      entry.color = !onlineRound && primaryCars.includes(driver) ? canopyColors[driver.model] : colors[index];
+      driver.racePaint.color.set(entry.color);
+      driver.racePaint.emissive.copy(driver.racePaint.color);
     });
     const gridSlots = onlineRound ? onlineRound.gridSlots : buggy ? shuffledGridSlots(drivers.length) : null;
     const startingOrder = gridSlots ? gridSlots.map(slot => drivers[slot]) : drivers;
@@ -409,6 +431,7 @@ function start(renderer) {
       spray.add(driver);
       attachCarAudio(driver);
       updateDizzyMarkers.add(driver);
+      updateAirborneClouds.add(driver);
     }
     const driver = pool.get(model);
     driver.human = human;
@@ -858,8 +881,13 @@ function start(renderer) {
     spray.upload();
     raceLog.save(now);
     presentation.apply(accumulator / physicsStep);
-    for (const { driver } of entries) updateCrashWheels(driver, dt);
+    for (const { driver } of entries) {
+      updateCrashWheels(driver, dt);
+      const { x, z } = driver.velocity;
+      driver.flutterCanopy(dt, Math.hypot(x, z) * (driver === buggy ? speedFactor : 1));
+    }
     updateDizzyMarkers(now);
+    updateAirborneClouds(dt);
     const cameraTarget = watched();
     const cameraSpeedFactor = buggy ? speedFactor : 1;
     const watchBird = birdCamera && checkpointBird.root.visible;
@@ -901,8 +929,6 @@ function start(renderer) {
 
     const speed = cameraTarget ? Math.round(cameraTarget.velocity.length() * cameraSpeedFactor * 3.6) : 0;
     if (cameraTarget) hud.update(now, cameraTarget);
-    hud.showDrift(buggy, camera, Boolean(buggy && !playerFinished && !watchBird &&
-      countdownRemaining === 0 && !buggy.airborne && !buggy.dizzy && speed > 8 && held('Space')));
     if (cameraTarget && speed !== shownSpeed) {
       speedText.textContent = String(speed).padStart(2, '0');
       meter.style.strokeDashoffset = 1 - Math.min(1, speed / (cameraTarget.topSpeed * 3.6));
@@ -919,25 +945,32 @@ function start(renderer) {
     resetWildlife();
     showSetup();
     racerName.value = sessionStorage.getItem('stone-age-racer-name') ?? '';
-    const code = normalizeRoomCode(options.get('join'));
-    if (code) {
-      const cleaned = new URL(location.href);
-      cleaned.searchParams.delete('join');
-      history.replaceState(null, '', cleaned);
-      joinCode.value = code;
-      joinRoom('join', new FormData(setup).get('vehicle'), code, racerName.value);
-    }
-  }
-  else {
+  } else {
     setGrid(null, 3);
     restartSeries();
   }
+  await nextStage('textures', Boolean(texturesReady));
+  await texturesReady;
+  textureManager.onStart = undefined;
+  textureManager.onLoad = undefined;
+
+  await nextStage('firstFrame');
+  const code = playerEnabled && normalizeRoomCode(options.get('join'));
+  if (code) {
+    const cleaned = new URL(location.href);
+    cleaned.searchParams.delete('join');
+    history.replaceState(null, '', cleaned);
+    joinCode.value = code;
+    joinRoom('join', new FormData(setup).get('vehicle'), code, racerName.value);
+  }
   resize();
+  previous = performance.now();
   frame(previous);
   renderer.setAnimationLoop(frame);
 }
 
-export async function initialize() {
+export async function initialize(nextStage) {
+  await nextStage('graphics');
   let renderer;
   try {
     renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -946,12 +979,14 @@ export async function initialize() {
     return 'The proving ground needs WebGL 2. Try a browser with hardware acceleration enabled.';
   }
   if (options.get('bird') === 'study') {
-    document.querySelector('main').classList.add('bird-study');
+    await nextStage('birdCode');
     const { startBirdStudy } = await import('./bird-study.js');
+    await nextStage('birdScene');
+    document.querySelector('main').classList.add('bird-study');
     const viewport = document.querySelector('#viewport');
     viewport.setAttribute('aria-label', 'Checkpoint bird study with wings extended horizontally');
     startBirdStudy(renderer, viewport, options.get('view') === 'top');
   } else {
-    start(renderer);
+    await start(renderer, nextStage);
   }
 }

@@ -24,21 +24,35 @@
     }
     #loading-screen img {
       display: block;
-      width: min(86vw, 760px, 135vh);
+      width: min(86vw, 760px, 115vh);
       height: auto;
       filter: drop-shadow(0 8px 18px #140b07b3);
     }
     #loading-screen p { margin: 0; }
     #loading-screen a { color: #ffc480; }
+    #loading-progress {
+      appearance: none;
+      width: min(76vw, 360px);
+      height: 12px;
+      overflow: hidden;
+      border: 1px solid #ffc48080;
+      border-radius: 999px;
+      background: #211710;
+      color: #ffba72;
+    }
+    #loading-progress::-webkit-progress-bar { background: #211710; }
+    #loading-progress::-webkit-progress-value { background: #ffba72; }
+    #loading-progress::-moz-progress-bar { background: #ffba72; }
   </style>
 </head>
 <body>
   <div id="loading-screen">
     <img src="/src/stone-age-racer-logo.webp" alt="Stone Age Racer" width="1280" height="720" fetchpriority="high">
-    <p id="status" role="status">Loading…</p>
+    <progress id="loading-progress" aria-label="Game startup progress" value="0"></progress>
+    <p id="status" role="status">Loading game code…</p>
     <a id="reload-game" href="" hidden>Reload game</a>
     <noscript>
-      <style>#status { display: none; }</style>
+      <style>#loading-progress, #status { display: none; }</style>
       <p>Enable JavaScript to play Stone Age Racer.</p>
     </noscript>
   </div>
@@ -139,7 +153,6 @@
         <div class="race-order-heading" aria-hidden="true">Avg lap</div>
         <ol id="race-order" aria-label="Race standings"></ol>
       </div>
-      <p id="drift-indicator" class="drift-indicator" aria-hidden="true" hidden>+ DRIFT</p>
       <section id="race-results" class="race-results" aria-labelledby="results-title" hidden>
         <header>
           <h2 id="results-title">Race results</h2>
@@ -170,22 +183,51 @@
   <script type="module">
     import { trackName } from '/src/track-selection.js';
     const loadingScreen = document.querySelector('#loading-screen');
-    document.querySelector('#status').textContent = `Loading ${trackName}…`;
+    const progress = document.querySelector('#loading-progress');
+    const status = document.querySelector('#status');
+    const birdStudy = new URLSearchParams(location.search).get('bird') === 'study';
+    const stages = {
+      graphics: 'Starting WebGL graphics…',
+      ...(birdStudy ? {
+        birdCode: 'Loading the bird study code…',
+        birdScene: 'Building and drawing the bird study…'
+      } : {
+        track: `Building ${trackName} terrain and track…`,
+        scenery: 'Building scenery and wildlife habitats…',
+        buggies: 'Building the buggies…',
+        setup: 'Setting up race controls and wildlife…',
+        textures: 'Loading track textures…',
+        firstFrame: 'Drawing the first frame…'
+      })
+    };
+    progress.max = Object.keys(stages).length + 1; // Include the game code import.
+    const afterPaint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    async function nextStage(stage, show = true) {
+      progress.value += 1;
+      if (show) {
+        status.textContent = stages[stage];
+        await afterPaint();
+      }
+    }
     let startupError;
     try {
       const [{ initialize }] = await Promise.all([
         import('/src/main.js'),
-        new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        afterPaint()
       ]);
-      startupError = await initialize();
+      startupError = await initialize(nextStage);
     } catch (error) {
       console.error(error);
       startupError = 'The race could not load.';
     }
     if (startupError) {
-      document.querySelector('#status').textContent = startupError;
+      progress.hidden = true;
+      status.textContent = startupError;
       document.querySelector('#reload-game').hidden = false;
     } else {
+      progress.value = progress.max;
+      status.textContent = 'Ready to play';
+      await afterPaint();
       document.querySelector('main').inert = false;
       loadingScreen.remove();
     }

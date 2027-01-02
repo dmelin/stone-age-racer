@@ -159,13 +159,13 @@ function decorate(chestSkin, head) {
 
 let questionMap;
 
-export function makeSauropodModel(scene, footprint) {
+export function makeSauropodModel(scene, footprint, textureLoader = new T.TextureLoader()) {
   const root = new T.Group();
   root.name = 'Sauropod';
   scene.add(root);
   const rig = makeSauropodRig(root, { neckPoints: upright, tailPoints: restingTail, skull, decorate, footprint });
   const { head, jaw, eyes, tag, setCollar } = rig.animation;
-  questionMap ??= new T.TextureLoader().load(stoneQuestionUrl);
+  questionMap ??= textureLoader.load(stoneQuestionUrl);
   questionMap.colorSpace = T.SRGBColorSpace;
   const question = new T.Sprite(new T.SpriteMaterial({ map: questionMap, depthWrite: false, toneMapped: false }));
   question.visible = false;
