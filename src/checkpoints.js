@@ -36,6 +36,13 @@ export function startGates(count) {
 }
 
 export const gateMeter = gate => gates[gate].meter;
+
+export function placeAtStartGate(gate, meter, lane, position) {
+  const { center, forward, right } = gates[gate];
+  position.copy(center).addScaledVector(forward, meter - gates[gate].meter).addScaledVector(right, -lane);
+  return Math.atan2(-forward.x, -forward.z);
+}
+
 export const lapArc = (progress, gate = progress.nextGate) => wrapGate(gate - progress.startGate) + 1;
 export const passedArcs = progress => progress.started ? (lapArc(progress) - 1 || gateCount) : 0;
 
@@ -43,13 +50,15 @@ function makeRoute(start, length) {
   const segments = Math.ceil(length / 2);
   const points = Array.from({ length: segments + 1 }, (_, index) =>
     trackPosition(start + length * index / segments, 0, new T.Vector3()));
-  return { length, points };
+  return { start, length, points };
 }
 
 const sectorRoutes = gates.map(({ meter }, nextGate) => {
   const start = gates[wrapGate(nextGate - 1)].meter;
   return makeRoute(start, forwardMeters(start, meter));
 });
+
+export const checkpointSector = nextGate => sectorRoutes[nextGate];
 
 function routeFraction({ points }, position) {
   let closest = Infinity;
@@ -79,12 +88,16 @@ export function raceProgress(progress, position) {
   return progress.laps + Math.min(meters / trackLength, 1 - Number.EPSILON);
 }
 
+export const averageLapTime = ({ lapTiming }) => lapTiming?.laps ? lapTiming.total / lapTiming.laps : Infinity;
+
 export function rankRacers(entries) {
   return entries.map(entry => ({
     entry,
+    average: averageLapTime(entry),
     time: entry.finishedAt ?? Infinity,
     progress: entry.finishedAt == null ? raceProgress(entry.progress, entry.driver.root.position) : 0
-  })).sort((a, b) => a.time - b.time || b.progress - a.progress)
+  })).sort((a, b) => a.average - b.average || a.time - b.time || b.progress - a.progress
+    || a.entry.driver.number - b.entry.driver.number)
     .map(({ entry }) => entry);
 }
 

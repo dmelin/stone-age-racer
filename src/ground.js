@@ -2,10 +2,11 @@ import * as T from 'three';
 import { makeBoulderGeometry } from './boulder-mesh.js';
 import { randomFrom } from './buggy.js';
 import { gateCount, gateMeter } from './checkpoints.js';
+import { addWildflowerPatches } from './foliage.js';
 import { roadBumpAt, roadHeightAt } from './road-bumps.js';
 import { makeRollingBoulders } from './rolling-boulders.js';
 import { stonebackWorldSize } from './stoneback-layout.js';
-import { containBuggy, crossoverMeters, finishMeter, gridMeter, halfWidth, isEight, isCrossroads,
+import { containBuggy, crossoverMeters, finishMeter, halfWidth, isEight, isCrossroads,
   isOnTrack, isStoneback, trackForward, trackLength, trackPosition } from './track.js';
 
 const random = randomFrom(1729);
@@ -58,7 +59,7 @@ function addRoadBoulders(stones, rocks, siteCount) {
   const pose = new T.Object3D();
   const color = new T.Color();
   const spacing = trackLength / siteCount;
-  const setback = finishMeter - gridMeter;
+  const setback = isEight ? 7.8 : 5.2;
 
   for (let site = 0; site < siteCount; site++) {
     const center = (site + .5) * spacing + finishMeter;
@@ -238,5 +239,7 @@ export function makeGround(scene, tireTracks) {
   scene.add(grass, stones);
   const boulders = makeRollingBoulders(stones, rocks, tireTracks?.recordBoulder);
   rocks.push(...wallRocks);
+  addWildflowerPatches(scene, clusters.map(([x, z]) => ({ x, z, spread: 1.15 })), 3061,
+    (point, radius) => !overlapsRock(point, radius, rocks, .05));
   return { rocks, boulders };
 }

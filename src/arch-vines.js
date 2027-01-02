@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { randomFrom } from './buggy.js';
-import { foldedLeaf, plantMesh, slenderStem } from './foliage.js';
+import { flowerHead, foldedLeaf, plantMesh, slenderStem } from './foliage.js';
 
 const down = new T.Vector3(0, -1, 0);
 const vector = (x, y, z) => new T.Vector3(x, y, z);
@@ -66,6 +66,14 @@ export function makeArchVines(scene, arches, debris) {
           const second = q.clone().addScaledVector(right, -sign * length * .85).addScaledVector(forward, front * .13);
           second.y += .10;
           foldedLeaf(mesh, q, second, .070, greens[(i + j + 1) % greens.length], id, t, true);
+        }
+        if (j === 5 || j === 10 || j === 15) {
+          const bloom = q.clone().lerp(leaf, .65);
+          const outward = forward.clone().multiplyScalar(front);
+          bloom.addScaledVector(outward, .045);
+          slenderStem(mesh, q, bloom, .012, greens[i % greens.length], id, t, t);
+          const normal = outward.addScaledVector(down, -.65).normalize();
+          flowerHead(mesh, bloom, normal, .16, i % 3, j + i, id, t);
         }
       }
       const tail = trace.at(-1);

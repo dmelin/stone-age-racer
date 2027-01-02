@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { normalizeRoomCode } from '../src/room-code.js';
+import { shuffledGridSlots } from '../src/race-grid.js';
 import { countdownSeconds, defaultLaps, maxLaps, seatCount, validCar, validDinosaurSlot, validDinosaurState, validFootprints, validLapCount } from '../src/race-protocol.js';
 import { vehicleTypes } from '../src/vehicle-types.js';
 
@@ -44,7 +45,7 @@ export function attachRooms(server, { shareUrl = null } = {}) {
     let slot = 0;
     while (room.players.some(player => player.slot === slot)) slot++;
     const player = {
-      id: nextId++, ws, slot, model, round: 0, finished: false,
+      id: nextId++, ws, slot, model, round: 0,
       name: (typeof name === 'string' ? name : '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 16) || 'Racer'
     };
     room.players.push(player);
@@ -54,7 +55,7 @@ export function attachRooms(server, { shareUrl = null } = {}) {
   }
 
   function checkFinish(room) {
-    if (!room.racing || room.players.some(player => player.round === room.round && !player.finished)) return false;
+    if (!room.racing || room.finishedSlots.size < room.seats) return false;
     room.racing = false;
     return true;
   }
@@ -78,18 +79,20 @@ export function attachRooms(server, { shareUrl = null } = {}) {
   function start(room) {
     room.racing = true;
     room.round++;
-    for (const player of room.players) Object.assign(player, { round: room.round, finished: false });
+    room.finishedSlots = new Set();
+    for (const player of room.players) player.round = room.round;
     broadcast(room, {
       type: 'start', round: room.round, at: Date.now() + countdownSeconds * 1000 + 240,
-      players: roster(room), seats: room.seats, laps: room.laps, dinosaurSeed: randomBytes(4).readUInt32LE()
+      players: roster(room), seats: room.seats, laps: room.laps, gridSlots: shuffledGridSlots(room.seats),
+      dinosaurSeed: randomBytes(4).readUInt32LE()
     });
     announce(room);
   }
 
   function relay(room, player, message) {
     if (!room.round || player.round !== room.round || message.round !== room.round || !validCar(message.car)) return;
-    const { pose, progress, finish, impacts } = message.car;
-    const update = { type: 'state', round: room.round, slot: player.slot, car: { pose, progress, finish, impacts } };
+    const { pose, progress, finish, impacts, lapTiming, stats } = message.car;
+    const update = { type: 'state', round: room.round, slot: player.slot, car: { pose, progress, finish, impacts, lapTiming, stats } };
     if (Array.isArray(message.dinosaurHits) && message.dinosaurHits.every(validDinosaurSlot)) {
       update.dinosaurHits = [...new Set(message.dinosaurHits)];
     }
@@ -98,16 +101,17 @@ export function attachRooms(server, { shareUrl = null } = {}) {
       const occupied = new Set(room.players.filter(p => p.round === room.round).map(p => p.slot));
       update.bots = message.bots.map((car, slot) => {
         if (occupied.has(slot) || !validCar(car)) return null;
-        const { pose, progress, finish, impacts } = car;
-        return { pose, progress, finish, impacts };
+        const { pose, progress, finish, impacts, lapTiming, stats } = car;
+        return { pose, progress, finish, impacts, lapTiming, stats };
       });
       update.dinosaurs = message.dinosaurs;
     }
     broadcast(room, update, player);
-    if (finish !== null && !player.finished) {
-      player.finished = true;
-      if (checkFinish(room)) announce(room);
-    }
+    if (finish !== null) room.finishedSlots.add(player.slot);
+    update.bots?.forEach((bot, slot) => {
+      if (bot && bot.finish !== null) room.finishedSlots.add(slot);
+    });
+    if (checkFinish(room)) announce(room);
   }
 
   function relayFootprints(room, player, { round, prints }) {

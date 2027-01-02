@@ -67,9 +67,10 @@ export function makeDriver(scene, number, scale, colors, type = vehicleTypes.sta
   const bumperRadius = (speedster ? .73 : heavy ? .86 : .77) * scale / .47;
   const bumperOffset = (speedster ? .58 : heavy ? .44 : .42) * scale / .47;
   car.root.scale.setScalar(scale);
+  const noseLength = -new T.Box3().setFromObject(car.root, true).min.z;
   scene.add(car.root);
   return {
-    ...car, number, scale, type, topSpeed: vehicleTopSpeed(type), inverseMass: vehicleInverseMass(type), bumperRadius, bumperOffset,
+    ...car, number, scale, type, topSpeed: vehicleTopSpeed(type), inverseMass: vehicleInverseMass(type), bumperRadius, bumperOffset, noseLength,
     rivalStyle: rivalStyles[speedster ? 'speedster' : heavy ? 'heavy' : 'standard'],
     velocity: new T.Vector3(),
     knock: new T.Vector3(),
@@ -185,12 +186,16 @@ const wheelPoint = new T.Vector3();
 
 export function groundSpeedFactor(driver) {
   if (driver.airborne) return 1;
+  return (20 - offroadWheelCount(driver)) / 20;
+}
+
+export function offroadWheelCount(driver) {
   let offTrack = 0;
   for (const wheel of driver.wheels) {
     wheel.steer.getWorldPosition(wheelPoint);
     if (!isOnTrack(wheelPoint.x, wheelPoint.z)) offTrack++;
   }
-  return (20 - offTrack) / 20;
+  return offTrack;
 }
 
 export function coastAirborne(driver, rocks, dt, turn = 0) {
@@ -1164,7 +1169,7 @@ export function bumpCars(a, b, moveA = true, moveB = true, onImpact) {
   const impulse = Math.min(12, -closing * 1.05 / effectiveMass);
   if (closing < -.55) {
     contact.y = (pa.y + pb.y) * .5;
-    onImpact?.(contact, -closing);
+    onImpact?.(contact, -closing, pushA === pushB ? null : pushA > pushB ? a : b, normal);
   }
   if (moveA) applyImpact(a, normal, impulse * responseA, leverA);
   if (moveB) applyImpact(b, normal, -impulse * responseB, leverB);
@@ -1201,7 +1206,10 @@ export function hitLargeRocks(driver, rocks) {
   if (impact <= .08) return true;
   if (impact > .35) {
     hitRock.onImpact?.(driver);
-    driver.onObstacleImpact?.(hitRock, impact);
+    if (driver.onObstacleImpact) {
+      contact.set(hitRock.x + hitRock.radius * normal.x, position.y, hitRock.z + hitRock.radius * normal.z);
+      driver.onObstacleImpact(hitRock, impact, contact, normal);
+    }
   }
   const shove = driver.autopilot && !driver.airborne && !driver.reverseFor && !driver.hitRock && hitSide < 0
     && Math.sin(yaw) * normal.x + Math.cos(yaw) * normal.z > .48 && canShoveBoulder(driver, hitRock);

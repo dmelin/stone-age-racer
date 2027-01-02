@@ -31,7 +31,6 @@ if (trackId !== 'dirt') loop.arcLengthDivisions = sections * 4;
 export const trackLength = loop.getLength();
 // Flat sections within each track's first bend.
 export const finishMeter = { dirt: 14.5, eight: 35, crossroads: 82, stoneback: 20 }[trackId];
-export const gridMeter = finishMeter - (isEight ? 7.8 : 5.2);
 export const crossoverMeter = isEight ? trackLength / 2 : null;
 function meterAtPoint(index) {
   const lengths = loop.getLengths();

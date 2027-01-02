@@ -73,18 +73,18 @@
             <p id="opponent-label">Opponents</p>
             <select id="opponents" name="opponents" hidden></select>
             <div class="count-stepper">
-              <button class="step-button" type="button" data-count-step="-1" aria-label="Remove opponent">−</button>
+              <button class="step-button" type="button" data-count-step="-1" aria-label="Remove opponent"></button>
               <output id="opponent-count" aria-live="polite">2</output>
-              <button class="step-button" type="button" data-count-step="1" aria-label="Add opponent">+</button>
+              <button class="step-button" type="button" data-count-step="1" aria-label="Add opponent"></button>
             </div>
           </div>
           <div class="count-picker" role="group" aria-labelledby="laps-label">
             <p id="laps-label">Laps</p>
             <select id="laps" name="laps" hidden></select>
             <div class="count-stepper">
-              <button class="step-button" type="button" data-count-step="-1" aria-label="Remove lap">−</button>
+              <button class="step-button" type="button" data-count-step="-1" aria-label="Remove lap"></button>
               <output id="lap-count" aria-live="polite"></output>
-              <button class="step-button" type="button" data-count-step="1" aria-label="Add lap">+</button>
+              <button class="step-button" type="button" data-count-step="1" aria-label="Add lap"></button>
             </div>
           </div>
         </div>
@@ -114,7 +114,7 @@
         <input id="room-link" aria-label="Room invite link" readonly hidden>
         <p id="copy-status" role="status" hidden></p>
         <p id="lobby-status" role="status"></p>
-        <ol id="room-players" aria-label="Starting grid"></ol>
+        <ol id="room-players" aria-label="Room racers"></ol>
         <button id="room-start" class="button start-button" type="button" hidden>Start race</button>
         <button id="room-leave" class="button" type="button">Leave room</button>
       </section>
@@ -131,27 +131,26 @@
         <g id="race-minimap-dinosaurs"></g>
         <g id="race-minimap-cars"></g>
       </svg>
-      <button id="race-menu" class="button race-menu" type="button" aria-expanded="false" aria-controls="race-panel">
-        <span class="menu-icon" aria-hidden="true">Ⅱ</span><span id="race-menu-label">Pause</span><kbd>Esc</kbd>
+      <button id="race-setup-button" class="button race-setup-button" type="button" title="Return to race setup (R)" aria-keyshortcuts="R">
+        <span id="reset-label">Race setup</span><kbd aria-hidden="true">R</kbd>
       </button>
       <button id="race-log" type="button">Download race log</button>
-      <ol id="race-order" class="race-order" aria-label="Race standings"></ol>
+      <div class="race-order">
+        <div class="race-order-heading" aria-hidden="true">Avg lap</div>
+        <ol id="race-order" aria-label="Race standings"></ol>
+      </div>
       <p id="drift-indicator" class="drift-indicator" aria-hidden="true" hidden>+ DRIFT</p>
-      <section id="race-panel" class="race-panel" aria-label="Race menu" hidden>
-        <button id="return-to-lobby" class="button" type="button" hidden>Return to lobby</button>
-        <button id="resume-race" class="button" type="button" hidden>Resume race</button>
-        <button id="bird-camera" class="button" type="button" aria-pressed="false" title="Toggle bird camera (B)" hidden>Bird camera</button>
-        <button id="spectate" class="button" type="button" title="Watch next car (C)">Watching 18 · Standard</button>
-        <button id="focus" class="button" type="button" aria-pressed="true" title="Toggle depth of field (F)">
-          <span class="lens-icon" aria-hidden="true"></span><span id="focus-text">Tilt-shift on</span>
-        </button>
-        <button id="reset" class="button" type="button" title="Return to race setup (R)"><span aria-hidden="true">↺</span> <span id="reset-label">Race setup</span> <kbd>R</kbd></button>
-        <p id="race-status" class="series-status" role="status">Race 1 of 3 · 5 laps</p>
-        <p class="hints"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows · Drive</span><span><kbd>Space</kbd> Drift</span></p>
-        <table class="standings" aria-label="Checkpoint and lap progress">
-          <thead><tr><th scope="col">CAR</th><th scope="col">START ARCH</th><th scope="col">NEXT</th><th scope="col">LAPS</th></tr></thead>
-          <tbody></tbody>
-        </table>
+      <section id="race-results" class="race-results" aria-labelledby="results-title" hidden>
+        <header>
+          <h2 id="results-title">Race results</h2>
+          <button id="close-results" class="button" type="button">Close</button>
+        </header>
+        <div class="results-scroll" tabindex="0" role="region" aria-label="Race results table">
+          <table aria-labelledby="results-title">
+            <thead><tr></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
       </section>
     </div>
     <footer class="dashboard">

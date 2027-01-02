@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { rankRacers } from './checkpoints.js';
+import { averageLapTime, rankRacers } from './checkpoints.js';
 import { mapTrackPosition, trackOutline } from './track-map.js';
 
 const get = id => document.getElementById(id);
@@ -59,15 +59,17 @@ export function makeRaceHud() {
         const isPlayer = entry.driver === player;
         const row = document.createElement('li');
         const label = document.createElement('span');
-        label.textContent = entry.racer;
+        label.className = 'racer-name';
         const time = document.createElement('span');
         const position = document.createElement('span');
-        row.append(time, position, label);
+        const average = document.createElement('span');
+        average.className = 'average-lap';
+        row.append(time, position, label, average);
         row.style.setProperty('--race-color', entry.color);
         row.classList.toggle('local-player', isPlayer);
         const marker = makeCarMarker(entry.driver.model, entry.color, isPlayer ? 2.8 : 1.7);
         if (isPlayer) playerMarker = marker;
-        return [entry, { row, marker, time, position, isPlayer }];
+        return [entry, { row, marker, time, position, label, average, isPlayer }];
       }));
       order.replaceChildren();
       cars.replaceChildren(...Array.from(rows.values(), ({ marker }) => marker));
@@ -94,19 +96,25 @@ export function makeRaceHud() {
       if (now < nextUpdate) return;
       nextUpdate = now + 100;
       rankRacers([...rows.keys()]).forEach((entry, index) => {
-        const { row, time, position, isPlayer } = rows.get(entry);
+        const { row, time, position, label, average, isPlayer } = rows.get(entry);
         const { driver, racer, progress, finished } = entry;
+        if (label.textContent !== racer) label.textContent = racer;
         const place = index + 1;
         const rank = place + ordinal(place);
         if (finished) {
           const seconds = entry.finishedAt.toFixed(1) + ' s';
           if (time.textContent !== seconds) time.textContent = seconds;
-          if (position.textContent !== rank) position.textContent = rank;
         }
+        if (position.textContent !== rank) position.textContent = rank;
+        const averageTime = averageLapTime(entry);
+        const hasAverage = Number.isFinite(averageTime);
+        const averageText = hasAverage ? averageTime.toFixed(1) + ' s' : '—';
+        if (average.textContent !== averageText) average.textContent = averageText;
         const active = driver === watched;
         row.classList.toggle('watched', active);
         const role = isPlayer ? ', you' : active ? ', followed racer' : '';
-        row.setAttribute('aria-label', rank + (finished ? ', ' + time.textContent : '') + ', ' + racer + role);
+        const averageLabel = hasAverage ? ', average lap ' + averageText : ', no completed lap time';
+        row.setAttribute('aria-label', rank + (finished ? ', ' + time.textContent : '') + ', ' + racer + role + averageLabel);
         if (order.children[index] !== row) order.insertBefore(row, order.children[index] ?? null);
         if (active) {
           number.textContent = place;

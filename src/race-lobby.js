@@ -1,5 +1,6 @@
 import { raceColors } from './race-colors.js';
 import { seatCount } from './race-protocol.js';
+import { roster } from './race-roster.js';
 
 const get = id => document.getElementById(id);
 
@@ -58,7 +59,7 @@ export function makeLobby(onStart, onLeave, track) {
         item.style.color = raceColors[slot];
         item.textContent = player
           ? player.name + (player.id === id ? ' (you)' : '') + (player.id === host ? ' · Host' : '')
-          : 'AI driver';
+          : roster[slot][1] + ' (AI)';
         return item;
       }));
     },

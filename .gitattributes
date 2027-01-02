@@ -1,3 +1,5 @@
 stoneback-run-ai-race-1920x1280.mp4 filter=lfs diff=lfs merge=lfs -text
 stoneback-run-ai-race-reshoot-1920x1280.mp4 filter=lfs diff=lfs merge=lfs -text
 stoneback-run-granite-bird-1920x1280.mp4 filter=lfs diff=lfs merge=lfs -text
+crossroads-ai-race.mp4 filter=lfs diff=lfs merge=lfs -text
+crossroads-ai-race-take-2.mp4 filter=lfs diff=lfs merge=lfs -text

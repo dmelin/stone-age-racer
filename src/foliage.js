@@ -6,6 +6,9 @@ import { isOnTrack, trackLength, trackPosition } from './track.js';
 const up = new T.Vector3(0, 1, 0);
 const vector = (x, y, z) => new T.Vector3(x, y, z);
 const color = value => new T.Color(value);
+const petals = [0xf04c87, 0x688aff, 0xe875f2, 0xff694e, 0xfff0d7].map(color);
+const pollen = color(0xffcc52);
+const flowerGreen = color(0x567d40);
 
 export function plantMesh() {
   const positions = [], colors = [], details = [];
@@ -56,6 +59,59 @@ export function slenderStem(mesh, a, b, width, tint, id = 2, start = 0, end = 0)
     mesh.triangle(l, r, p, tint, id, [start, start, end]);
     mesh.triangle(r, q, p, tint, id, [start, end, end]);
   }
+}
+
+export function flowerHead(mesh, center, normal, radius, paletteIndex, rotation, id = 0, progress = 0) {
+  const across = vector(normal.y, -normal.x, 0).normalize();
+  const along = normal.clone().cross(across);
+  const point = (angle, distance, height) => center.clone()
+    .addScaledVector(across, Math.cos(angle) * radius * distance)
+    .addScaledVector(along, Math.sin(angle) * radius * distance)
+    .addScaledVector(normal, radius * height);
+  const tint = petals[paletteIndex];
+  const shade = tint.clone().multiplyScalar(.76);
+  const growth = [progress, progress, progress];
+  for (let i = 0; i < 5; i++) {
+    const angle = rotation + i * Math.PI * 2 / 5;
+    const base = point(angle, .16, 0);
+    const left = point(angle - .42, .77, .12);
+    const tip = point(angle, 1, .30);
+    const right = point(angle + .42, .77, .12);
+    mesh.triangle(base, left, tip, shade, id, growth);
+    mesh.triangle(base, tip, right, tint, id, growth);
+    mesh.triangle(point(angle, 0, .18), point(angle - Math.PI / 5, .26, .06),
+      point(angle + Math.PI / 5, .26, .06), pollen, id, growth);
+  }
+}
+
+export function addWildflowerPatches(scene, patches, seed, canGrow = () => true) {
+  const random = randomFrom(seed);
+  const flowers = plantMesh();
+  for (const { x, z, spread } of patches) {
+    const paletteIndex = Math.floor(random() * petals.length);
+    const count = 3 + Math.floor(random() * 3);
+    for (let i = 0; i < count; i++) {
+      const angle = random() * Math.PI * 2;
+      const distance = spread * (.45 + random() * .75);
+      const radius = .16 + random() * .10;
+      const height = .43 + random() * .36;
+      const rotation = random() * Math.PI * 2;
+      const root = vector(x + Math.cos(angle) * distance, .015, z + Math.sin(angle) * distance);
+      if (isOnTrack(root.x, root.z, radius + .16) || !canGrow(root, radius)) continue;
+      const tip = root.clone().add(vector(Math.cos(angle) * .12, height, Math.sin(angle) * .12));
+      const leaf = root.clone().lerp(tip, .48);
+      slenderStem(flowers, root, tip, .018, flowerGreen);
+      foldedLeaf(flowers, leaf, leaf.clone().add(vector(-Math.sin(angle) * .22, .10, Math.cos(angle) * .22)),
+        .046, flowerGreen, 0, 0);
+      flowerHead(flowers, tip, vector(Math.cos(angle) * .28, 1, Math.sin(angle) * .28).normalize(),
+        radius, i === count - 1 ? (paletteIndex + 1) % petals.length : paletteIndex, rotation);
+    }
+  }
+  const mesh = new T.Mesh(flowers.geometry(),
+    new T.MeshStandardMaterial({ vertexColors: true, roughness: .88, side: T.DoubleSide }));
+  mesh.name = 'Wildflowers';
+  mesh.receiveShadow = true;
+  scene.add(mesh);
 }
 
 function fronds(mesh, base, spread, tall, count, random) {
@@ -203,6 +259,8 @@ export function makeFoliage(scene, debris, foodPositions = []) {
     scene.add(mesh);
     return { mesh, plants, wear };
   });
+  addWildflowerPatches(scene, batches.flatMap(({ plants }) => plants.map(({ x, z, scale, reach }) =>
+    ({ x, z, spread: scale * reach + .35 }))), 1283);
   const forage = batches[0].plants.flatMap((plant, i) => plant.food ? [{
     x: plant.x, z: plant.z, available: () => !plant.regrow,
     eat(grazer) {

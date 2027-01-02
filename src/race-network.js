@@ -34,7 +34,7 @@ export function connectRoom(request, handlers) {
   };
 }
 
-export function carState({ driver, progress, finishedAt }, impacts) {
+export function carState({ driver, progress, finishedAt, lapTiming }, impacts) {
   const { root, body, velocity, wheels } = driver;
   const pose = [
     root.position.x, root.position.y, root.position.z, root.rotation.y,
@@ -47,6 +47,8 @@ export function carState({ driver, progress, finishedAt }, impacts) {
     pose,
     progress: [progress.nextGate, progress.laps, Number(progress.started)],
     finish: finishedAt ?? null,
+    ...(lapTiming && { lapTiming }),
+    ...(driver.raceStats && { stats: driver.raceStats.totals }),
     ...(impacts?.length && { impacts })
   };
 }
